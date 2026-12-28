@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:travelbuddy/app_features.dart';
 import 'package:travelbuddy/main.dart';
 import 'package:travelbuddy/models/traveller_registration_data.dart';
 import 'package:travelbuddy/screens/screen1_login.dart';
@@ -153,10 +154,34 @@ void main() {
     expect(find.text('Login as Traveller'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
 
-    await tester.tap(find.text('Buddy Portal'));
-    await tester.pumpAndSettle();
-    expect(find.text('Login as Buddy'), findsOneWidget);
+    if (AppFeatures.buddyPortal) {
+      await tester.tap(find.text('Buddy Portal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Login as Buddy'), findsOneWidget);
+    } else {
+      expect(find.text('Buddy Portal'), findsNothing);
+      expect(find.text('Traveller Login'), findsNothing);
+    }
   });
+
+  testWidgets('login stays on Traveller while the Buddy Portal is hidden',
+      (WidgetTester tester) async {
+    final auth = FakeAuthService(newGoogleUser: true);
+    await tester.pumpWidget(TravelBuddyApp(authService: auth));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.text('Skip'));
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const Screen1Login(isBuddyPortal: true)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Login as Buddy'), findsNothing);
+    expect(find.text('Login as Traveller'), findsOneWidget);
+    await tester.ensureVisible(find.text('Continue with Google'));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(auth.lastGoogleRole, UserRole.traveller);
+  }, skip: AppFeatures.buddyPortal);
 
   testWidgets('Google sign-in uses the selected Buddy role and enters dashboard',
       (WidgetTester tester) async {
@@ -176,7 +201,7 @@ void main() {
     expect(auth.lastGoogleRole, UserRole.buddy);
     expect(auth.role, UserRole.buddy);
     expect(find.byType(Screen5BuddyDashboard), findsOneWidget);
-  });
+  }, skip: !AppFeatures.buddyPortal);
 
   Future<void> signInAsNewTraveller(WidgetTester tester) async {
     await tester.tap(find.text('Skip'));

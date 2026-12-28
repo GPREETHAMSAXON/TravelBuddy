@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/buddy_registration_data.dart';
 import '../models/traveller_registration_data.dart';
 import '../services/auth_scope.dart';
@@ -6,7 +7,9 @@ import '../services/auth_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
+import '../widgets/google_logo.dart';
 import '../widgets/gradient_button.dart';
+import '../widgets/login_input_field.dart';
 import 'screen0_onboarding.dart';
 import 'screen2_identity.dart';
 import 'screen5_dashboard.dart';
@@ -42,7 +45,6 @@ class _Screen1LoginState extends State<Screen1Login> {
   @override
   void initState() {
     super.initState();
-    _isBuddyPortal = widget.isBuddyPortal ?? false;
     _emailController = TextEditingController();
     _phoneController = TextEditingController();
     _passwordController = TextEditingController();
@@ -57,11 +59,8 @@ class _Screen1LoginState extends State<Screen1Login> {
     _emailController.text = data.loginEmail;
     _phoneController.text = data.loginPhone;
     _rememberMe = data.rememberMe;
-    if (widget.isBuddyPortal != null) {
-      _isBuddyPortal = widget.isBuddyPortal!;
-    } else {
-      _isBuddyPortal = data.isBuddyPortalActive;
-    }
+    _isBuddyPortal = AppFeatures.buddyPortal &&
+        (widget.isBuddyPortal ?? data.isBuddyPortalActive);
   }
 
   @override
@@ -528,15 +527,15 @@ class _Screen1LoginState extends State<Screen1Login> {
                 Positioned(
                   top: 0,
                   right: 0,
-                  width: 235,
-                  height: 290,
+                  bottom: 0,
+                  width: MediaQuery.sizeOf(context).width * 0.62,
                   child: ShaderMask(
                     shaderCallback: (rect) {
                       return const LinearGradient(
                         begin: Alignment.centerRight,
                         end: Alignment.centerLeft,
                         colors: [Colors.black, Colors.transparent],
-                        stops: [0.55, 1.0],
+                        stops: [0.35, 0.95],
                       ).createShader(rect);
                     },
                     blendMode: BlendMode.dstIn,
@@ -546,7 +545,7 @@ class _Screen1LoginState extends State<Screen1Login> {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [Colors.black, Colors.transparent],
-                          stops: [0.70, 1.0],
+                          stops: [0.55, 1.0],
                         ).createShader(rect);
                       },
                       blendMode: BlendMode.dstIn,
@@ -563,7 +562,7 @@ class _Screen1LoginState extends State<Screen1Login> {
                 SafeArea(
                   bottom: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -631,24 +630,25 @@ class _Screen1LoginState extends State<Screen1Login> {
 
                         // Subtitle
                         ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: _isBuddyPortal ? 200 : 260),
+                          constraints: const BoxConstraints(maxWidth: 205),
                           child: Text(
                             _isBuddyPortal
                                 ? 'Manage trips, connect with travellers and create memorable experiences together.'
                                 : 'Discover places, meet local buddies and create unforgettable journeys across amazing destinations.',
                             style: AppTypography.bodySmall(
-                              color: AppTheme.slateText,
-                              height: 1.35,
+                              color: AppTheme.darkBlue,
+                              height: 1.5,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 20),
                       ],
                     ),
                   ),
                 ),
               ],
             ),
+            // Keeps the first field clear of the photo.
+            const SizedBox(height: 20),
 
             // Form Content Container
             Padding(
@@ -656,142 +656,153 @@ class _Screen1LoginState extends State<Screen1Login> {
               child: Column(
                 children: [
                   // Dual Pill Selector: Traveller Login / Buddy Portal
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppTheme.softBorder.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Row(
-                      children: [
-                        // Traveller Login
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: _isSigningIn
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _isBuddyPortal = false;
-                                    });
-                                  },
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                gradient: !_isBuddyPortal
-                                    ? AppTheme.primaryGradient
-                                    : null,
-                                color: !_isBuddyPortal ? null : Colors.transparent,
-                                borderRadius: BorderRadius.circular(26),
-                                boxShadow: !_isBuddyPortal
-                                    ? [
-                                        BoxShadow(
-                                          color: AppTheme.primaryRed.withValues(alpha: 0.3),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.person_outline_rounded,
-                                    size: 18,
-                                    color: !_isBuddyPortal
-                                        ? Colors.white
-                                        : AppTheme.slateText,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Traveller Login',
-                                    style: AppTypography.button(
+                  if (AppFeatures.buddyPortal) ...[
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.softBorder.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Row(
+                        children: [
+                          // Traveller Login
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _isSigningIn
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _isBuddyPortal = false;
+                                      });
+                                    },
+                              child: Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  gradient: !_isBuddyPortal
+                                      ? AppTheme.primaryGradient
+                                      : null,
+                                  color: !_isBuddyPortal ? null : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(26),
+                                  boxShadow: !_isBuddyPortal
+                                      ? [
+                                          BoxShadow(
+                                            color: AppTheme.primaryRed.withValues(alpha: 0.3),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 18,
                                       color: !_isBuddyPortal
                                           ? Colors.white
                                           : AppTheme.slateText,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Traveller Login',
+                                      style: AppTypography.button(
+                                        color: !_isBuddyPortal
+                                            ? Colors.white
+                                            : AppTheme.slateText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
 
-                        // Buddy Portal
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: _isSigningIn
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _isBuddyPortal = true;
-                                    });
-                                  },
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                gradient: _isBuddyPortal
-                                    ? AppTheme.primaryGradient
-                                    : null,
-                                color: _isBuddyPortal ? null : Colors.transparent,
-                                borderRadius: BorderRadius.circular(26),
-                                boxShadow: _isBuddyPortal
-                                    ? [
-                                        BoxShadow(
-                                          color: AppTheme.primaryRed.withValues(alpha: 0.3),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.groups_rounded,
-                                    size: 19,
-                                    color: _isBuddyPortal
-                                        ? Colors.white
-                                        : AppTheme.slateText,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Buddy Portal',
-                                    style: AppTypography.button(
+                          // Buddy Portal
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _isSigningIn
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _isBuddyPortal = true;
+                                      });
+                                    },
+                              child: Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  gradient: _isBuddyPortal
+                                      ? AppTheme.primaryGradient
+                                      : null,
+                                  color: _isBuddyPortal ? null : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(26),
+                                  boxShadow: _isBuddyPortal
+                                      ? [
+                                          BoxShadow(
+                                            color: AppTheme.primaryRed.withValues(alpha: 0.3),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.groups_rounded,
+                                      size: 19,
                                       color: _isBuddyPortal
                                           ? Colors.white
                                           : AppTheme.slateText,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Buddy Portal',
+                                      style: AppTypography.button(
+                                        color: _isBuddyPortal
+                                            ? Colors.white
+                                            : AppTheme.slateText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ],
 
                   // Input Fields
-                  _buildInputField(
+                  LoginInputField(
                     label: 'Email Address',
+                    hint: 'you@example.com',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
                     controller: _emailController,
                     icon: Icons.mail_outline_rounded,
                   ),
                   if (_isBuddyPortal) ...[
-                    const SizedBox(height: 12),
-                    _buildInputField(
+                    const SizedBox(height: 14),
+                    LoginInputField(
                       label: 'Mobile Number',
+                      hint: 'Enter your mobile number',
+                      keyboardType: TextInputType.phone,
                       controller: _phoneController,
                       icon: Icons.phone_outlined,
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
-                  _buildInputField(
+                  LoginInputField(
                     label: 'Password',
+                    hint: 'Enter your password',
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => _signInWithEmailPassword(),
                     controller: _passwordController,
                     icon: Icons.lock_outline_rounded,
                     isPassword: true,
@@ -802,75 +813,86 @@ class _Screen1LoginState extends State<Screen1Login> {
                       });
                     },
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
 
                   // Remember Me & Forgot Password
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      GestureDetector(
-                        onTap: _isSigningIn
-                            ? null
-                            : () {
-                                setState(() {
-                                  _rememberMe = !_rememberMe;
-                                });
-                              },
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 20,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: _rememberMe
-                                    ? AppTheme.primaryOrange
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(
+                      Flexible(
+                        child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: GestureDetector(
+                          onTap: _isSigningIn
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _rememberMe = !_rememberMe;
+                                  });
+                                },
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
                                   color: _rememberMe
                                       ? AppTheme.primaryOrange
-                                      : const Color(0xFFD1D5DB),
-                                  width: 1.5,
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: _rememberMe
+                                        ? AppTheme.primaryOrange
+                                        : const Color(0xFFD1D5DB),
+                                    width: 1.5,
+                                  ),
                                 ),
+                                child: _rememberMe
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        color: Colors.white,
+                                        size: 14,
+                                      )
+                                    : null,
                               ),
-                              child: _rememberMe
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      color: Colors.white,
-                                      size: 14,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Remember Me',
-                              style: AppTypography.input(color: AppTheme.darkNavy),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Text(
+                                'Remember Me',
+                                style: AppTypography.input(color: AppTheme.darkNavy),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      GestureDetector(
-                        onTap: _showForgotPasswordDialog,
-                        child: Row(
-                          children: [
-                            Text(
-                              'Forgot Password?',
-                              style: AppTypography.buttonSmall(
+                      ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: GestureDetector(
+                          onTap: _showForgotPasswordDialog,
+                          child: Row(
+                            children: [
+                              Text(
+                                'Forgot Password?',
+                                style: AppTypography.buttonSmall(
+                                  color: AppTheme.primaryOrange,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 13,
                                 color: AppTheme.primaryOrange,
                               ),
-                            ),
-                            const SizedBox(width: 3),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 13,
-                              color: AppTheme.primaryOrange,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                      ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
 
                   // Login CTA Button (Dynamic: Buddy Dashboard or Traveller Setup)
                   GradientButton(
@@ -947,11 +969,7 @@ class _Screen1LoginState extends State<Screen1Login> {
                                 ),
                               )
                             else
-                              Image.asset(
-                                'assets/images/google_icon.png',
-                                width: 20,
-                                height: 20,
-                              ),
+                              const GoogleLogo(),
                             const SizedBox(width: 10),
                             Text(
                               _isGoogleSigningIn
@@ -1076,100 +1094,29 @@ class _Screen1LoginState extends State<Screen1Login> {
     );
   }
 
-  Widget _buildInputField({
-    required String label,
-    required TextEditingController controller,
-    required IconData icon,
-    bool isPassword = false,
-    bool obscureText = false,
-    VoidCallback? onToggleVisibility,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.inputBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.softBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC9566).withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppTheme.iconBoxBg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: AppTheme.iconOrange,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: AppTypography.label(color: AppTheme.lightSlate),
-                ),
-                TextField(
-                  controller: controller,
-                  obscureText: isPassword && obscureText,
-                  style: AppTypography.input(color: AppTheme.darkNavy),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.only(top: 2, bottom: 2),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (isPassword)
-            IconButton(
-              icon: Icon(
-                obscureText
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: AppTheme.lightSlate,
-                size: 20,
-              ),
-              onPressed: onToggleVisibility,
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFeatureBadge({required IconData icon, required String title}) {
-    return Row(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: const BoxDecoration(
-            color: AppTheme.iconBoxBg,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: AppTheme.primaryOrange, size: 16),
+    return Expanded(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: const BoxDecoration(
+                color: AppTheme.iconBoxBg,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppTheme.primaryOrange, size: 16),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: AppTypography.label(color: AppTheme.darkNavy, height: 1.15),
+            ),
+          ],
         ),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: AppTypography.label(color: AppTheme.darkNavy, height: 1.15),
-        ),
-      ],
+      ),
     );
   }
 }

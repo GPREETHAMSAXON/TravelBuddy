@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../firebase/firebase_config.dart';
 import 'booking_service.dart';
+import '../app_features.dart';
 import 'role_sync_service.dart';
 import 'sos_service.dart';
 import 'supabase_service.dart';
@@ -298,7 +299,11 @@ class AuthService extends AuthController {
   UserRole? _storedRoleFor(User user) {
     final storedUid = _preferences?.getString(_roleUidKey);
     if (storedUid == null || storedUid != user.uid) return null;
-    return UserRole.fromStorage(_preferences?.getString(_roleKey));
+    final role = UserRole.fromStorage(_preferences?.getString(_roleKey));
+    // While the Buddy Portal is hidden, a remembered Buddy session is treated
+    // as having no portal, which signs it out and shows the login screen.
+    if (role == UserRole.buddy && !AppFeatures.buddyPortal) return null;
+    return role;
   }
 
   Future<void> _persistRole(
