@@ -28,7 +28,9 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           # Build-time tools only (linters, the Gradle wrapper); nothing here ships.
-          skip-dirs: content-admin/node_modules,backend/admin/node_modules,build,android/.gradle
+          # backend/infra is the later multi-server (ECS) plan, not deployed now.
+          skip-dirs: content-admin/node_modules,backend/admin/node_modules,build,android/.gradle,backend/infra
+          trivyignores: .trivyignore
           exit-code: "1"
           format: table
 

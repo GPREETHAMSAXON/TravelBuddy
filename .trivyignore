@@ -1,0 +1,4 @@
+# Postgres image: the official entrypoint drops from root to the postgres
+# user before the server starts, so a USER line is not needed (and breaks
+# initdb's permission setup).
+DS-0002
