@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
+import '../api/profile_api.dart';
+import '../api/reference.dart';
+import '../session/session.dart';
+import '../widgets/form_widgets.dart';
 import '../models/buddy_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_header.dart';
-import '../widgets/gradient_button.dart';
 import '../widgets/progress_indicator_widget.dart';
-import 'screen5_dashboard.dart';
+import 'screen2_identity.dart';
 
 class Screen4ProfessionalDetails extends StatefulWidget {
   const Screen4ProfessionalDetails({super.key});
@@ -447,16 +451,81 @@ class _Screen4ProfessionalDetailsState
     );
   }
 
-  void _onContinuePressed() {
+  bool _busy = false;
+
+  // The screen's interest names → the API's interest codes.
+  static const _interestCodes = {
+    'Beaches': 'beaches',
+    'Food': 'food',
+    'Heritage': 'heritage',
+    'Adventure': 'adventure',
+    'Nature': 'nature',
+    'Photography': 'photography',
+    'Culture': 'culture',
+    'Night Life': 'nightlife',
+  };
+
+  static const _dayCodes = {
+    'Mon': 'mon', 'Tue': 'tue', 'Wed': 'wed', 'Thu': 'thu', 'Fri': 'fri', 'Sat': 'sat', 'Sun': 'sun',
+  };
+
+  /// "09:00 AM" → "09:00", "12:00 PM" → "12:00", "08:00 PM" → "20:00".
+  static String to24h(String t) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})\s*([AP]M)$', caseSensitive: false).firstMatch(t.trim());
+    if (m == null) return t;
+    var h = int.parse(m.group(1)!) % 12;
+    if (m.group(3)!.toUpperCase() == 'PM') h += 12;
+    return '${h.toString().padLeft(2, '0')}:${m.group(2)}';
+  }
+
+  /// Saves city, experience, about, areas, interests and weekly hours, then
+  /// opens the dashboard. The rate and languages were saved on step 2.
+  Future<void> _onContinuePressed() async {
+    if (_busy) return;
     final data = RegistrationScope.of(context);
     data.aboutMe = _aboutMeController.text;
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
+    if (data.dob == null) return say('Please go back and add your date of birth.');
+    if (data.city.isEmpty) return say('Please choose your city.');
+    if (data.guideExperience.isEmpty) return say('Please choose your guiding experience.');
+    final slots = <Map<String, String>>[];
+    for (final e in data.weeklyAvailability.entries) {
+      if (!e.value.isEnabled) continue;
+      final start = to24h(e.value.startTime), end = to24h(e.value.endTime);
+      if (start.compareTo(end) >= 0) return say('On ${e.key}, the end time must be after the start time.');
+      slots.add({'day': _dayCodes[e.key]!, 'start': start, 'end': end});
+    }
+    if (slots.isEmpty) return say('Turn on at least one day you are available.');
 
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (context) => const Screen5BuddyDashboard(),
-      ),
-      (route) => false,
-    );
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      final api = ProfileApi(session.api);
+      await api.putBuddyBasics(
+        citySlug: ref.code('cities', data.city) ?? data.city.toLowerCase(),
+        dateOfBirth: data.dob!,
+        experience: ref.code('experience', data.guideExperience) ?? data.guideExperience,
+        about: data.aboutMe.trim(),
+        gender: data.genderCode.isEmpty ? null : data.genderCode,
+      );
+      await api.putBuddyAreas(data.areasCovered);
+      await api.putBuddyInterests([
+        for (final i in data.selectedInterests)
+          if (_interestCodes[i] != null) _interestCodes[i]!,
+      ]);
+      await api.putWeeklyAvailability(slots);
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const Screen2IdentityVerification()),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      say(e.fieldErrors.values.firstOrNull ?? e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -479,7 +548,7 @@ class _Screen4ProfessionalDetailsState
               // Progress Indicator: Step 3 (Active)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
-                child: RegistrationProgressIndicator(currentStep: 3),
+                child: RegistrationProgressIndicator(currentStep: 2),
               ),
               const SizedBox(height: 16),
 
@@ -900,8 +969,9 @@ class _Screen4ProfessionalDetailsState
               // Continue Button
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GradientButton(
+                child: BusyButton(
                   text: 'Continue',
+                  busy: _busy,
                   onPressed: _onContinuePressed,
                 ),
               ),

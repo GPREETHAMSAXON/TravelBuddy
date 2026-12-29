@@ -1,279 +1,189 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import '../models/buddy_registration_data.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../api/api_error.dart';
+import '../api/kyc_api.dart';
+import '../session/session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_header.dart';
-import '../widgets/gradient_button.dart';
+import '../widgets/form_widgets.dart';
+import '../widgets/photo_slot.dart';
 import '../widgets/progress_indicator_widget.dart';
-import 'screen3_personal_details.dart';
+import 'screen5_dashboard.dart';
 
+/// Buddy onboarding, step 3: verify your identity. Aadhaar goes through
+/// DigiLocker (no Aadhaar number or image is stored); a passport, voter ID
+/// or driving licence is photographed. Both need a selfie, compared with
+/// the document photo.
 class Screen2IdentityVerification extends StatefulWidget {
   const Screen2IdentityVerification({super.key});
 
   @override
-  State<Screen2IdentityVerification> createState() =>
-      _Screen2IdentityVerificationState();
+  State<Screen2IdentityVerification> createState() => _Screen2IdentityVerificationState();
 }
 
-class _Screen2IdentityVerificationState
-    extends State<Screen2IdentityVerification> {
-  late TextEditingController _aadhaarController;
-  final List<String> _idProofOptions = [
-    'Aadhaar Card',
-    'Passport',
-    'Voter ID',
-    'Driving License',
-  ];
+class _IdType {
+  const _IdType(this.code, this.label, this.needsBack, this.icon);
+  final String code;
+  final String label;
+  final bool needsBack;
+  final IconData icon;
+}
+
+const _types = [
+  _IdType('aadhaar', 'Aadhaar (DigiLocker)', false, Icons.verified_user_outlined),
+  _IdType('passport', 'Passport', false, Icons.menu_book_outlined),
+  _IdType('voter_id', 'Voter ID', true, Icons.how_to_vote_outlined),
+  _IdType('driving_licence', 'Driving Licence', true, Icons.directions_car_outlined),
+];
+
+class _Screen2IdentityVerificationState extends State<Screen2IdentityVerification> with WidgetsBindingObserver {
+  _IdType _type = _types.first;
+  final _number = TextEditingController();
+  Uint8List? _front, _back, _selfie;
+  KycCase? _case;
+  bool _loading = true;
+  bool _busy = false;
+  bool _waitingForDigiLocker = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _aadhaarController = TextEditingController();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final data = RegistrationScope.of(context);
-    if (_aadhaarController.text.isEmpty &&
-        data.aadhaarNumber != 'Enter your 12 digit Aadhaar number') {
-      _aadhaarController.text = data.aadhaarNumber;
-    }
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
   @override
   void dispose() {
-    _aadhaarController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _number.dispose();
     super.dispose();
   }
 
-  // Scrollable Zero-Overflow ID Proof Picker
-  void _showIdProofPicker(BuddyRegistrationData data) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.50,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Select Government ID Proof',
-                    style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(ctx),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFAF7F3),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE8E0D6)),
-                      ),
-                      child: const Icon(Icons.close_rounded, size: 18, color: AppTheme.slateText),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: Color(0xFFEFE8DF)),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                children: _idProofOptions.map((opt) {
-                  final isSelected = data.governmentIdType == opt;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      isSelected ? Icons.check_circle_rounded : Icons.radio_button_off_rounded,
-                      color: isSelected ? AppTheme.primaryOrange : AppTheme.lightSlate,
-                    ),
-                    title: Text(
-                      opt,
-                      style: AppTheme.sans(
-                        fontSize: 14.5,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: AppTheme.darkNavy,
-                      ),
-                    ),
-                    onTap: () {
-                      data.updateGovernmentIdType(opt);
-                      Navigator.pop(ctx);
-                    },
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
+  // Back from the DigiLocker browser: look at the result.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _waitingForDigiLocker) _refresh();
   }
 
-  // Upload Options Modal for Front/Back ID
-  void _showUploadSourceModal({required bool isFront, required BuddyRegistrationData data}) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isFront ? 'Upload ID Front Side' : 'Upload ID Back Side',
-              style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Select file source for document verification',
-              style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryOrange),
-              title: Text('Take Document Photo', style: AppTheme.sans(fontSize: 14, fontWeight: FontWeight.bold)),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (isFront) {
-                  data.toggleFrontUpload(true);
-                } else {
-                  data.toggleBackUpload(true);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(isFront ? 'Front ID photo captured' : 'Back ID photo captured', style: AppTheme.sans(color: Colors.white)),
-                    backgroundColor: AppTheme.darkNavy,
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.photo_library_rounded, color: AppTheme.primaryOrange),
-              title: Text('Choose from Gallery', style: AppTheme.sans(fontSize: 14, fontWeight: FontWeight.bold)),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (isFront) {
-                  data.toggleFrontUpload(true);
-                } else {
-                  data.toggleBackUpload(true);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(isFront ? 'Front ID selected from gallery' : 'Back ID selected from gallery', style: AppTheme.sans(color: Colors.white)),
-                    backgroundColor: AppTheme.darkNavy,
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Camera Simulator for Selfie
-  void _showSelfieCameraModal(BuddyRegistrationData data) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Face Verification',
-                  style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                GestureDetector(
-                  onTap: () => Navigator.pop(ctx),
-                  child: const Icon(Icons.close_rounded, color: AppTheme.slateText),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              width: 180,
-              height: 220,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF3ECE4),
-                borderRadius: BorderRadius.circular(100),
-                border: Border.all(color: AppTheme.primaryOrange, width: 2),
-              ),
-              child: const Center(
-                child: Icon(Icons.face_rounded, size: 80, color: AppTheme.primaryOrange),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Position your face inside the oval frame',
-              style: AppTheme.sans(fontSize: 12.5, color: AppTheme.slateText),
-            ),
-            const SizedBox(height: 18),
-            GradientButton(
-              text: 'Capture Selfie',
-              showArrow: false,
-              onPressed: () {
-                data.toggleSelfieUpload(true);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Selfie captured & verified successfully!', style: AppTheme.sans(color: Colors.white)),
-                    backgroundColor: AppTheme.darkNavy,
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _onContinuePressed() {
-    final data = RegistrationScope.of(context);
-    if (_aadhaarController.text.isNotEmpty) {
-      data.updateAadhaarNumber(_aadhaarController.text);
+  Future<void> _refresh() async {
+    try {
+      final s = await KycApi(Session.of(context).api).status();
+      if (!mounted) return;
+      setState(() {
+        _case = s.buddyIdentity;
+        if (_case != null && !_case!.pending) _waitingForDigiLocker = false;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const Screen3PersonalDetails(),
-      ),
+  }
+
+  Future<void> _submit() async {
+    String? problem;
+    if (_selfie == null) {
+      problem = 'Take a selfie first.';
+    } else if (_type.code != 'aadhaar') {
+      if (_number.text.trim().length < 5) {
+        problem = 'Enter your ${_type.label} number.';
+      } else if (_front == null) {
+        problem = _type.code == 'passport' ? 'Add a photo of the passport photo page.' : 'Add a photo of the front.';
+      } else if (_type.needsBack && _back == null) {
+        problem = 'Add a photo of the back.';
+      }
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final kyc = KycApi(Session.of(context).api);
+    try {
+      if (_type.code == 'aadhaar') {
+        final url = await kyc.startDigiLocker(_selfie!);
+        setState(() => _waitingForDigiLocker = true);
+        final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        if (!ok) setState(() => _error = 'Could not open DigiLocker. Please try again.');
+      } else {
+        final c = await kyc.submitDocument(
+          idType: _type.code,
+          idNumber: _number.text.trim(),
+          front: _front!,
+          back: _type.needsBack ? _back : null,
+          selfie: _selfie!,
+        );
+        setState(() => _case = c);
+      }
+    } on ApiException catch (e) {
+      setState(() => _error = e.fieldErrors.isEmpty ? e.message : e.fieldErrors.values.first);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _toDashboard() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const Screen5BuddyDashboard()),
+      (_) => false,
     );
+  }
+
+  Widget _card({required List<Widget> children}) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFEDE5DC)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      );
+
+  Widget _statusCard(KycCase c) {
+    final color = c.approved
+        ? AppTheme.successGreen
+        : (c.needsNewSubmission ? AppTheme.primaryRed : AppTheme.primaryOrange);
+    return _card(children: [
+      Row(
+        children: [
+          Icon(
+            c.approved ? Icons.verified_rounded : (c.needsNewSubmission ? Icons.error_outline_rounded : Icons.hourglass_top_rounded),
+            color: color,
+            size: 30,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(c.statusLabel, style: AppTheme.serif(fontSize: 20, color: color)),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      if (c.nextStep.isNotEmpty) Text(c.nextStep, style: AppTheme.sans(fontSize: 13, height: 1.4)),
+      if (c.decisionReason.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text('Reviewer: ${c.decisionReason}', style: AppTheme.sans(fontSize: 13, color: AppTheme.slateText)),
+      ],
+      const SizedBox(height: 16),
+      if (c.needsNewSubmission || c.status == 'awaiting_user')
+        BusyButton(text: 'Start again', busy: false, onPressed: () => setState(() => _case = null))
+      else
+        BusyButton(text: 'Go to my dashboard', busy: false, onPressed: _toDashboard),
+      if (c.pending)
+        Center(child: TextButton(onPressed: _refresh, child: const Text('Check again'))),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final data = RegistrationScope.of(context);
-
+    final c = _case;
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
       body: SafeArea(
@@ -282,605 +192,119 @@ class _Screen2IdentityVerificationState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header with clean beach sunset and Local Buddy Partner text
-              PartnerRegistrationHeader(
-                onBack: () => Navigator.of(context).maybePop(),
-              ),
-
-              // Progress Indicator: Step 1
+              PartnerRegistrationHeader(onBack: () => Navigator.of(context).maybePop()),
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: RegistrationProgressIndicator(currentStep: 1),
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: RegistrationProgressIndicator(currentStep: 3),
               ),
               const SizedBox(height: 16),
-
-              // Identity Verification Content Card
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20),
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFEDE5DC)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
+              if (_loading)
+                const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+              else if (c != null && !(_waitingForDigiLocker && c.status == 'awaiting_user'))
+                _statusCard(c)
+              else if (_waitingForDigiLocker)
+                _card(children: [
+                  Text('Finish in DigiLocker', style: AppTheme.serif(fontSize: 20)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Sign in to DigiLocker in the browser and allow TravelBuddy to read your Aadhaar. '
+                    'Then come back here.',
+                    style: AppTheme.sans(fontSize: 13, height: 1.4),
+                  ),
+                  const SizedBox(height: 16),
+                  BusyButton(text: 'I\'m done, check my status', busy: _busy, onPressed: _refresh),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => setState(() => _waitingForDigiLocker = false),
+                      child: const Text('Use another document'),
                     ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Section Title Row
+                  ),
+                ])
+              else
+                _card(children: [
+                  Text('Verify your identity',
+                      style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.darkNavy)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Travellers only book verified buddies. Your documents are kept privately, '
+                    'seen only by our verification team, and deleted 30 days after the decision.',
+                    style: AppTheme.sans(fontSize: 11.5, color: AppTheme.slateText, height: 1.35),
+                  ),
+                  const SizedBox(height: 16),
+                  ErrorBanner(_error),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final t in _types)
+                        ChoiceChip(
+                          avatar: Icon(t.icon, size: 16),
+                          label: Text(t.label),
+                          selected: _type == t,
+                          onSelected: (_) => setState(() {
+                            _type = t;
+                            _front = null;
+                            _back = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_type.code == 'aadhaar')
+                    Text(
+                      'You\'ll sign in to DigiLocker, the government\'s document app. We receive your name, '
+                      'date of birth and photo from it; your Aadhaar number is never stored.',
+                      style: AppTheme.sans(fontSize: 12.5, height: 1.4),
+                    )
+                  else ...[
+                    AppField(
+                      label: '${_type.label} number',
+                      controller: _number,
+                      icon: Icons.badge_outlined,
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            gradient: AppTheme.primaryGradient,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.primaryOrange
-                                    .withValues(alpha: 0.35),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.badge_outlined,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Identity Verification',
-                                style: AppTheme.serif(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.darkNavy,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Help us verify you are a genuine local buddy.',
-                                style: AppTheme.sans(
-                                  fontSize: 11.5,
-                                  color: AppTheme.slateText,
-                                ),
-                              ),
-                            ],
+                          child: PhotoSlot(
+                            label: _type.code == 'passport' ? 'Photo page' : 'Front',
+                            bytes: _front,
+                            onPicked: (b) => setState(() => _front = b),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Government ID Proof Label & Dropdown
-                    RichText(
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Government ID Proof ',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.darkNavy,
-                            ),
-                          ),
-                          TextSpan(
-                            text: '*',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.primaryRed,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    GestureDetector(
-                      onTap: () => _showIdProofPicker(data),
-                      child: Container(
-                        height: 52,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAF7F3),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE8E0D6)),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: AppTheme.iconBoxBg,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Icon(
-                                Icons.credit_card_rounded,
-                                color: AppTheme.iconOrange,
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                data.governmentIdType,
-                                style: AppTheme.sans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.darkNavy,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: AppTheme.darkNavy,
-                              size: 22,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Aadhaar Number Label & Input Field
-                    RichText(
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Aadhaar Number ',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.darkNavy,
-                            ),
-                          ),
-                          TextSpan(
-                            text: '*',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.primaryRed,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    Container(
-                      height: 52,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFAF7F3),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE8E0D6)),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: AppTheme.iconBoxBg,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(
-                              Icons.fingerprint_rounded,
-                              color: AppTheme.iconOrange,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
+                        if (_type.needsBack) ...[
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: TextField(
-                              controller: _aadhaarController,
-                              keyboardType: TextInputType.number,
-                              style: AppTheme.sans(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.darkNavy,
-                              ),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                hintText:
-                                    'Enter your 12 digit Aadhaar number',
-                                hintStyle: AppTheme.sans(
-                                  fontSize: 13,
-                                  color: AppTheme.lightSlate,
-                                ),
-                              ),
-                            ),
+                            child: PhotoSlot(label: 'Back', bytes: _back, onPicked: (b) => setState(() => _back = b)),
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Upload ID: Front Side & Back Side Row
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Front Side
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              RichText(
-                                text: TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: 'Upload ID (Front Side) ',
-                                      style: AppTheme.sans(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.darkNavy,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: '*',
-                                      style: AppTheme.sans(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryRed,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              _buildFrontIdCard(data),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-
-                        // Back Side
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              RichText(
-                                text: TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: 'Upload ID (Back Side) ',
-                                      style: AppTheme.sans(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.darkNavy,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: '*',
-                                      style: AppTheme.sans(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryRed,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              _buildBackIdCard(data),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-
-                    // Selfie Verification Section
-                    RichText(
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Selfie Verification ',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.darkNavy,
-                            ),
-                          ),
-                          TextSpan(
-                            text: '*',
-                            style: AppTheme.sans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.primaryRed,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    _buildSelfieCard(data),
                   ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Continue Button
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: GradientButton(
-                  text: 'Continue',
-                  onPressed: _onContinuePressed,
-                ),
-              ),
+                  const SizedBox(height: 12),
+                  PhotoSlot(
+                    label: 'Selfie (face the camera, good light)',
+                    bytes: _selfie,
+                    selfie: true,
+                    icon: Icons.face_retouching_natural_outlined,
+                    onPicked: (b) => setState(() => _selfie = b),
+                  ),
+                  const SizedBox(height: 20),
+                  BusyButton(
+                    text: _type.code == 'aadhaar' ? 'Continue to DigiLocker' : 'Submit for verification',
+                    busy: _busy,
+                    onPressed: _submit,
+                  ),
+                  Center(
+                    child: TextButton(
+                      onPressed: _toDashboard,
+                      child: Text('Do this later', style: AppTheme.sans(color: AppTheme.slateText)),
+                    ),
+                  ),
+                ]),
               const SizedBox(height: 32),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFrontIdCard(BuddyRegistrationData data) {
-    if (data.frontUploaded) {
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          GestureDetector(
-            onTap: () => _showUploadSourceModal(isFront: true, data: data),
-            child: Container(
-              height: 98,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE8E0D6)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: Image.asset(
-                  'assets/images/aadhaar_preview.png',
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -6,
-            right: -6,
-            child: GestureDetector(
-              onTap: () => data.toggleFrontUpload(false),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFE2D9CF)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.12),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.close_rounded,
-                  size: 14,
-                  color: AppTheme.slateText,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      return GestureDetector(
-        onTap: () => _showUploadSourceModal(isFront: true, data: data),
-        child: Container(
-          height: 98,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFAF7F3),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: const Color(0xFFDFD7CC),
-              style: BorderStyle.solid,
-            ),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppTheme.iconBoxBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.image_outlined,
-                    color: AppTheme.iconOrange,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Upload Front',
-                  style: AppTheme.sans(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.darkNavy,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-  }
-
-  Widget _buildBackIdCard(BuddyRegistrationData data) {
-    return GestureDetector(
-      onTap: () => _showUploadSourceModal(isFront: false, data: data),
-      child: Container(
-        height: 98,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFAF7F3),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: data.backUploaded
-                ? AppTheme.primaryOrange
-                : const Color(0xFFDFD7CC),
-            style: BorderStyle.solid,
-          ),
-        ),
-        child: Center(
-          child: data.backUploaded
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppTheme.successGreen,
-                      size: 26,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Back ID Uploaded',
-                      style: AppTheme.sans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.darkNavy,
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: AppTheme.iconBoxBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.image_outlined,
-                        color: AppTheme.iconOrange,
-                        size: 17,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Upload Back Side',
-                      style: AppTheme.sans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.darkNavy,
-                      ),
-                    ),
-                    Text(
-                      'JPG, PNG or PDF',
-                      style: AppTheme.sans(
-                        fontSize: 9.5,
-                        color: AppTheme.slateText,
-                      ),
-                    ),
-                    Text(
-                      '(Max 5 MB)',
-                      style: AppTheme.sans(
-                        fontSize: 9,
-                        color: AppTheme.lightSlate,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSelfieCard(BuddyRegistrationData data) {
-    return GestureDetector(
-      onTap: () => _showSelfieCameraModal(data),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFAF7F3),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: data.selfieUploaded
-                ? AppTheme.primaryOrange
-                : const Color(0xFFDFD7CC),
-          ),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppTheme.iconBoxBg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                data.selfieUploaded
-                    ? Icons.check_rounded
-                    : Icons.photo_camera_outlined,
-                color: AppTheme.iconOrange,
-                size: 20,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              data.selfieUploaded ? 'Selfie Captured ✓' : 'Take a Selfie',
-              style: AppTheme.sans(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.darkNavy,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              'Make sure your face is clearly visible',
-              style: AppTheme.sans(
-                fontSize: 11,
-                color: AppTheme.slateText,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'JPG, PNG or PDF • Max 5 MB',
-              style: AppTheme.sans(
-                fontSize: 10,
-                color: AppTheme.lightSlate,
-              ),
-            ),
-          ],
         ),
       ),
     );

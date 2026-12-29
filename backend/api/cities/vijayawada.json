@@ -1,0 +1,237 @@
+{
+  "city": {
+    "slug": "vijayawada",
+    "name": "Vijayawada",
+    "state": "Andhra Pradesh",
+    "timezone": "Asia/Kolkata",
+    "center": {
+      "lat": 16.5062,
+      "lng": 80.648
+    },
+    "emergencyNumber": "112",
+    "policeControlRoom": "100",
+    "translations": {
+      "hi": {
+        "name": "विजयवाड़ा",
+        "state": "आंध्र प्रदेश"
+      },
+      "te": {
+        "name": "విజయవాడ",
+        "state": "ఆంధ్రప్రదేశ్"
+      }
+    }
+  },
+  "places": [
+    {
+      "slug": "kanaka-durga-temple",
+      "name": "Kanaka Durga Temple",
+      "category": "heritage",
+      "tagline": "The goddess on Indrakeeladri hill",
+      "shortDescription": "Hilltop temple above the Krishna river.",
+      "description": "One of Andhra Pradesh's most visited temples, on Indrakeeladri hill overlooking the Krishna. Busiest during Dasara.",
+      "location": {
+        "lat": 16.5157,
+        "lng": 80.605
+      },
+      "address": "Indrakeeladri, Vijayawada",
+      "priceFrom": null,
+      "priceNote": "Free darshan; special darshan tickets extra",
+      "trendingScore": 90,
+      "isFeatured": true,
+      "translations": {
+        "hi": {
+          "name": "कनक दुर्गा मंदिर",
+          "tagline": "इंद्रकीलाद्रि पहाड़ी पर देवी"
+        },
+        "te": {
+          "name": "కనకదుర్గ ఆలయం",
+          "tagline": "ఇంద్రకీలాద్రిపై అమ్మవారు"
+        }
+      }
+    },
+    {
+      "slug": "prakasam-barrage",
+      "name": "Prakasam Barrage",
+      "category": "viewpoint",
+      "tagline": "Sunset over the Krishna",
+      "shortDescription": "Historic barrage and riverside views.",
+      "description": "A 1.2 km barrage across the Krishna river, lit up in the evenings; a favourite spot for sunset walks.",
+      "location": {
+        "lat": 16.5068,
+        "lng": 80.6045
+      },
+      "address": "Prakasam Barrage, Vijayawada",
+      "priceFrom": null,
+      "trendingScore": 70,
+      "translations": {
+        "hi": {
+          "name": "प्रकाशम बैराज",
+          "tagline": "कृष्णा नदी पर सूर्यास्त"
+        },
+        "te": {
+          "name": "ప్రకాశం బ్యారేజ్",
+          "tagline": "కృష్ణా నదిపై సూర్యాస్తమయం"
+        }
+      }
+    },
+    {
+      "slug": "bhavani-island",
+      "name": "Bhavani Island",
+      "category": "nature",
+      "tagline": "A river island escape",
+      "shortDescription": "River island with boating and resorts.",
+      "description": "One of the largest river islands on the Krishna, reached by boat, with water sports, gardens and a resort.",
+      "location": {
+        "lat": 16.528,
+        "lng": 80.588
+      },
+      "address": "Bhavani Island, Vijayawada",
+      "priceFrom": {
+        "amountMinor": 10000,
+        "currency": "INR"
+      },
+      "priceNote": "Boat ticket from about ₹100",
+      "trendingScore": 65,
+      "translations": {
+        "hi": {
+          "name": "भवानी द्वीप",
+          "tagline": "नदी के बीच एक द्वीप"
+        },
+        "te": {
+          "name": "భవానీ ద్వీపం",
+          "tagline": "నది మధ్య ద్వీపం"
+        }
+      }
+    },
+    {
+      "slug": "undavalli-caves",
+      "name": "Undavalli Caves",
+      "category": "heritage",
+      "tagline": "Rock-cut caves from the 4th–5th century",
+      "shortDescription": "Monolithic rock-cut cave temples.",
+      "description": "Rock-cut cave temples carved into a hillside, with a large reclining Vishnu; protected by the Archaeological Survey of India.",
+      "location": {
+        "lat": 16.4961,
+        "lng": 80.5807
+      },
+      "address": "Undavalli, Guntur district",
+      "priceFrom": {
+        "amountMinor": 2500,
+        "currency": "INR"
+      },
+      "priceNote": "ASI entry ticket",
+      "trendingScore": 60,
+      "translations": {
+        "hi": {
+          "name": "उंडवल्ली गुफाएँ",
+          "tagline": "चट्टानों में तराशी प्राचीन गुफाएँ"
+        },
+        "te": {
+          "name": "ఉండవల్లి గుహలు",
+          "tagline": "రాతిలో చెక్కిన ప్రాచీన గుహలు"
+        }
+      }
+    },
+    {
+      "slug": "bapu-museum",
+      "name": "Bapu Museum",
+      "category": "culture",
+      "tagline": "Art and archaeology of Andhra",
+      "shortDescription": "Sculptures, coins and artefacts.",
+      "description": "Also called the Victoria Jubilee Museum: Buddhist and Hindu sculptures, coins and artefacts from the region.",
+      "location": {
+        "lat": 16.5106,
+        "lng": 80.626
+      },
+      "address": "MG Road, Vijayawada",
+      "priceFrom": null,
+      "trendingScore": 40,
+      "translations": {
+        "hi": {
+          "name": "बापू संग्रहालय",
+          "tagline": "आंध्र की कला और पुरातत्व"
+        },
+        "te": {
+          "name": "బాపు మ్యూజియం",
+          "tagline": "ఆంధ్ర కళలు, పురావస్తు సంపద"
+        }
+      }
+    }
+  ],
+  "experiences": [
+    {
+      "slug": "vijayawada-heritage-day",
+      "title": "Vijayawada Heritage Day",
+      "summary": "Temple, caves and a Krishna sunset in one day.",
+      "description": "Morning darshan at Kanaka Durga, the Undavalli caves before noon, the Bapu Museum after lunch, and sunset at Prakasam Barrage.",
+      "durationDays": 1,
+      "tags": [
+        "heritage",
+        "culture"
+      ],
+      "priceFrom": {
+        "amountMinor": 149900,
+        "currency": "INR"
+      },
+      "isFeatured": true,
+      "stops": [
+        "kanaka-durga-temple",
+        "undavalli-caves",
+        "bapu-museum",
+        "prakasam-barrage"
+      ],
+      "translations": {
+        "hi": {
+          "title": "विजयवाड़ा विरासत दिवस",
+          "summary": "एक दिन में मंदिर, गुफाएँ और कृष्णा पर सूर्यास्त।"
+        },
+        "te": {
+          "title": "విజయవాడ వారసత్వ దినం",
+          "summary": "ఒకే రోజులో ఆలయం, గుహలు, కృష్ణా సూర్యాస్తమయం."
+        }
+      }
+    }
+  ],
+  "fareRates": [
+    {
+      "vehicle": "bike_taxi",
+      "label": "Bike taxi",
+      "baseMinor": 2000,
+      "baseKm": 2.0,
+      "perKmMinor": 700,
+      "minMinor": 2500,
+      "nightPercent": 0,
+      "seats": 1
+    },
+    {
+      "vehicle": "auto",
+      "label": "Auto",
+      "baseMinor": 3000,
+      "baseKm": 1.5,
+      "perKmMinor": 1500,
+      "minMinor": 3000,
+      "nightPercent": 50,
+      "seats": 3
+    },
+    {
+      "vehicle": "mini_cab",
+      "label": "Mini cab",
+      "baseMinor": 6000,
+      "baseKm": 2.0,
+      "perKmMinor": 1400,
+      "minMinor": 9900,
+      "nightPercent": 25,
+      "seats": 4
+    },
+    {
+      "vehicle": "sedan",
+      "label": "Sedan",
+      "baseMinor": 8000,
+      "baseKm": 2.0,
+      "perKmMinor": 1700,
+      "minMinor": 12900,
+      "nightPercent": 25,
+      "seats": 4
+    }
+  ]
+}

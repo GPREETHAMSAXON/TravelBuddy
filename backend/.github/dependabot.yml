@@ -1,0 +1,42 @@
+# Weekly dependency updates (Phase 9). Security updates arrive as soon as an
+# advisory is published, whatever the schedule. Each PR runs the full CI.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend/api
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /backend/ai
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /backend/admin
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/backend/api, /backend/ai, /backend/docker/postgres]
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: terraform
+    directories: [/backend/infra/terraform/modules/stack, /backend/infra/terraform/bootstrap]
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Kolkata }

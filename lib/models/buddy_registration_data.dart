@@ -31,6 +31,8 @@ class BuddyRegistrationData extends ChangeNotifier {
   String fullName = '';
   String mobileNumber = '';
   String dateOfBirth = '';
+  DateTime? dob; // the date itself, saved with the professional details
+  String genderCode = ''; // reference code (male, female, other)
   String emailAddress = '';
   String password = '';
   List<String> emailOtp = ['', '', '', '', '', ''];

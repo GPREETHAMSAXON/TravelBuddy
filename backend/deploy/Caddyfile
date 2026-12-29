@@ -1,0 +1,31 @@
+# Caddy gets and renews free HTTPS certificates (Let's Encrypt) by itself
+# for every host name below. The names come from .env (written by setup.sh).
+{
+	email {$ACME_EMAIL}
+}
+
+# The API: REST, WebSockets (live updates) and the assistant's streaming replies.
+{$API_HOST} {
+	encode zstd gzip
+	reverse_proxy api:8080 {
+		flush_interval -1
+	}
+}
+
+# Photo and document uploads/downloads. The app only ever gets signed links
+# from the API; Caddy passes the Host header through so signatures match.
+{$MEDIA_HOST} {
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy seaweedfs:8333
+}
+
+# The backend's own admin console (KYC review, payouts, SOS), as static files.
+{$ADMIN_HOST} {
+	encode zstd gzip
+	root * /srv/admin
+	try_files {path} /index.html
+	file_server
+	header /config.json Cache-Control "no-store"
+}

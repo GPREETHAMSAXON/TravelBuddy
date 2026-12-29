@@ -1,6 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
+import '../api/kyc_api.dart';
+import '../api/reference.dart';
 import '../models/traveller_registration_data.dart';
+import '../session/session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/photo_slot.dart';
 import 'traveller_screen7_home.dart';
 
 class TravellerPassportScreen extends StatefulWidget {
@@ -14,7 +21,10 @@ class TravellerPassportScreen extends StatefulWidget {
 class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
   late TextEditingController _passportCtrl;
   String _issuingCountry = 'India';
-  DateTime _expiryDate = DateTime(2030, 12, 31);
+  DateTime _expiryDate = DateTime(DateTime.now().year + 5, 12, 31);
+  Uint8List? _page;
+  KycCase? _case;
+  bool _busy = false;
 
   final List<Map<String, String>> _countries = [
     {'name': 'India', 'flag': '🇮🇳'},
@@ -33,10 +43,9 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
   void initState() {
     super.initState();
     _passportCtrl = TextEditingController(
-      text: widget.data.passportNumber.isNotEmpty
-          ? widget.data.passportNumber
-          : 'ESP-9844210-A',
+      text: widget.data.passportNumber,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadStatus());
     if (widget.data.issuingCountry.isNotEmpty) {
       _issuingCountry = widget.data.issuingCountry;
     }
@@ -51,21 +60,64 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
     super.dispose();
   }
 
-  void _saveData() {
-    widget.data.passportNumber = _passportCtrl.text.trim();
-    widget.data.issuingCountry = _issuingCountry;
-    widget.data.passportExpiryDate = _expiryDate;
-    widget.data.isPassportVerified = true;
+  Future<void> _loadStatus() async {
+    try {
+      final s = await KycApi(Session.of(context).api).status();
+      if (mounted) setState(() => _case = s.travellerPassport);
+    } on ApiException {
+      // The status card is a nicety; the form still works without it.
+    }
   }
 
-  void _onComplete() {
-    _saveData();
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => TravellerHomeScreen(data: widget.data),
-      ),
-      (route) => false,
-    );
+  void _say(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _onComplete() async {
+    final number = _passportCtrl.text.trim();
+    if (number.length < 6) {
+      _say('Enter your passport number as printed on the photo page.');
+      return;
+    }
+    if (_page == null) {
+      _say('Add a photo of the passport photo page.');
+      return;
+    }
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      final country = ref.code('countries', _issuingCountry);
+      if (country == null) {
+        _say('Pick the issuing country from the list.');
+        return;
+      }
+      final c = await KycApi(session.api).submitPassport(
+        passportNumber: number,
+        issuingCountry: country,
+        expiryDate: _expiryDate,
+        page: _page!,
+      );
+      widget.data.passportNumber = number;
+      widget.data.issuingCountry = _issuingCountry;
+      widget.data.passportExpiryDate = _expiryDate;
+      widget.data.isPassportVerified = c.approved;
+      if (!mounted) return;
+      setState(() => _case = c);
+      if (c.needsNewSubmission) {
+        _say(c.nextStep.isNotEmpty ? c.nextStep : 'We could not verify that passport. Please try again.');
+        return;
+      }
+      _say(c.approved ? 'Passport verified. You now have the Verified Explorer badge.' : c.nextStep);
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => TravellerHomeScreen(data: widget.data)),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      _say(e.fieldErrors.isEmpty ? e.message : e.fieldErrors.values.first);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _onSkip() {
@@ -167,10 +219,6 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final displayName = widget.data.fullName.isNotEmpty
-        ? widget.data.fullName
-        : 'Elena Rostova';
-
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
       body: Column(
@@ -235,7 +283,7 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              'Optional Security Scan',
+                              'Optional: you can skip',
                               style: AppTheme.sans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
@@ -250,7 +298,7 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
 
                     // Passport Number (Optional)
                     Text(
-                      'Passport Number (Optional)',
+                      'Passport Number',
                       style: AppTheme.sans(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -298,7 +346,7 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
                               ),
                               decoration: const InputDecoration(
                                 border: InputBorder.none,
-                                hintText: 'ESP-9844210-A',
+                                hintText: 'e.g. N1234567',
                                 isDense: true,
                               ),
                             ),
@@ -451,94 +499,53 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Security Information Card
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8F1),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFEEDCCA)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFDC9566).withValues(alpha: 0.06),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFE8D6),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Icon(
-                                  Icons.shield_rounded,
-                                  color: Color(0xFFF59E0B),
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  displayName,
-                                  style: AppTheme.serif(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.darkNavy,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFECFDF5),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: const Color(0xFFA7F3D0),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 12,
-                                      color: Color(0xFF10B981),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'KYC READY',
-                                      style: AppTheme.sans(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: const Color(0xFF047857),
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Your passport details are encrypted and stored securely. You can update or skip passport verification anytime.',
-                            style: AppTheme.sans(
-                              fontSize: 11,
-                              color: AppTheme.slateText,
-                              height: 1.35,
+                    // Passport photo page
+                    PhotoSlot(
+                      label: 'Photo of the passport photo page',
+                      bytes: _page,
+                      icon: Icons.menu_book_outlined,
+                      onPicked: (b) => setState(() => _page = b),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_case != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFEEDCCA)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _case!.approved
+                                  ? Icons.verified_rounded
+                                  : (_case!.needsNewSubmission ? Icons.error_outline_rounded : Icons.hourglass_top_rounded),
+                              color: _case!.approved
+                                  ? AppTheme.successGreen
+                                  : (_case!.needsNewSubmission ? AppTheme.primaryRed : AppTheme.primaryOrange),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _case!.nextStep.isEmpty
+                                    ? _case!.statusLabel
+                                    : '${_case!.statusLabel}: ${_case!.nextStep}',
+                                style: AppTheme.sans(fontSize: 12, color: AppTheme.darkNavy, height: 1.35),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Text(
+                      'Verifying your passport earns the Verified Explorer badge. The photo is seen only by '
+                      'our verification team and deleted 30 days after the decision.',
+                      style: AppTheme.sans(
+                        fontSize: 11,
+                        color: AppTheme.slateText,
+                        height: 1.35,
                       ),
                     ),
                   ],
@@ -570,9 +577,15 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(30),
-                    onTap: _onComplete,
+                    onTap: _busy ? null : _onComplete,
                     child: Center(
-                      child: Text(
+                      child: _busy
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                            )
+                          : Text(
                         'SUBMIT',
                         style: AppTheme.sans(
                           fontSize: 15,

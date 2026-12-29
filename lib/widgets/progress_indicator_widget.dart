@@ -30,21 +30,21 @@ class RegistrationProgressIndicator extends StatelessWidget {
         children: [
           _buildStep(
             stepNumber: 1,
-            label: 'Verify Identity',
+            label: 'Personal Details',
             isCompleted: currentStep > 1,
             isActive: currentStep == 1,
           ),
           _buildConnectingLine(isDone: currentStep > 1),
           _buildStep(
             stepNumber: 2,
-            label: 'Personal Details',
+            label: 'Share Your Interests',
             isCompleted: currentStep > 2,
             isActive: currentStep == 2,
           ),
           _buildConnectingLine(isDone: currentStep > 2),
           _buildStep(
             stepNumber: 3,
-            label: 'Share Your Interests',
+            label: 'Verify Identity',
             isCompleted: false,
             isActive: currentStep == 3,
           ),

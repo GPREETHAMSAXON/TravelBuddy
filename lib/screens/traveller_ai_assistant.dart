@@ -1,1352 +1,385 @@
-import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+
+import '../api/api_error.dart';
+import '../api/assistant_api.dart';
+import '../api/catalog_api.dart';
+import '../api/money.dart';
 import '../models/traveller_registration_data.dart';
+import '../session/session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/catalog_widgets.dart';
+import 'discover/add_to_trip_sheet.dart';
+import 'discover/buddy_profile_screen.dart';
+import 'discover/place_screen.dart';
 
-class _ChatMessage {
-  final String text;
-  final bool isUser;
-  final DateTime timestamp;
-
-  _ChatMessage({
-    required this.text,
-    required this.isUser,
-    DateTime? timestamp,
-  }) : timestamp = timestamp ?? DateTime.now();
-}
-
+/// The AI travel assistant: a conversation per chat, answers streamed as
+/// they are written, with cards for places, buddies, fares and day plans,
+/// and thumbs up/down on each answer.
 class TravellerAiAssistantScreen extends StatefulWidget {
   final TravellerRegistrationData data;
-
-  const TravellerAiAssistantScreen({
-    super.key,
-    required this.data,
-  });
+  const TravellerAiAssistantScreen({super.key, required this.data, this.sessionId});
+  final String? sessionId;
 
   @override
   State<TravellerAiAssistantScreen> createState() => _TravellerAiAssistantScreenState();
 }
 
 class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen> {
-  final TextEditingController _textCtrl = TextEditingController();
-  final ScrollController _scrollCtrl = ScrollController();
-  final FocusNode _focusNode = FocusNode();
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  final List<AssistantMessage> _messages = [];
+  List<QuickAction> _quick = const [];
+  String? _sessionId;
+  String _area = '';
+  bool _streaming = false;
+  CancelToken? _cancel;
+  String? _error;
 
-  final List<_ChatMessage> _messages = [];
-  final Set<String> _addedTripItems = {};
-  final Set<String> _wishlistItems = {};
-  bool _isTyping = false;
-  String _selectedLocation = 'Visakhapatnam';
-  int _selectedNavIndex = 0;
+  AssistantApi get _api => AssistantApi(Session.of(context).api);
 
-  // Predefined prompt responses for Visakhapatnam travel
-  final Map<String, String> _quickActionResponses = {
-    'Best beaches':
-        'Here are the top beaches in Visakhapatnam:\n\n'
-        '🏖️ Rushikonda Beach — Golden sands, water surfing, kayaking & Blue Flag certified.\n\n'
-        '🌊 Ramakrishna (RK) Beach — Scenic promenade, INS Kursura Submarine Museum & bustling evening street food.\n\n'
-        '🌴 Yarada Beach — Serene paradise framed by majestic green hills & tranquil turquoise waves.\n\n'
-        'Would you like cab fares or directions to any of these?',
-    'Must visit places':
-        'Top must-visit landmarks in Visakhapatnam:\n\n'
-        '1. ⚓ INS Kursura Submarine Museum — World-famous decommissioned submarine on RK Beach.\n\n'
-        '2. 🚠 Kailasagiri Hilltop — Ropeway ride offering 360° panoramic coastline views.\n\n'
-        '3. 🛕 Sri Varaha Lakshmi Narasimha Temple (Simhachalam) — Sacred 11th-century architectural wonder.\n\n'
-        '4. 🐬 Dolphin\'s Nose & Lighthouse — Dramatic rocky headland 358m above sea level.\n\n'
-        'Tap "+ Add to Trip" on any destination to bookmark it!',
-    'Plan itinerary':
-        'Here is a curated 1-Day Best of Visakhapatnam Itinerary:\n\n'
-        '🌅 08:30 AM — Morning ropeway up to Kailasagiri Hilltop\n'
-        '🏖️ 11:00 AM — Water sports & beach walk at Rushikonda\n'
-        '🍛 01:30 PM — Authentic coastal Andhra seafood lunch at Sea Inn\n'
-        '⚓ 03:30 PM — Guided tour of INS Kursura & TU 142 Aircraft Museum\n'
-        '🌇 05:30 PM — Sunset stroll along RK Beach promenade\n\n'
-        'Would you like me to connect you with a verified local buddy for this route?',
-    'Show cab fare':
-        'Estimated transport fares from Visakhapatnam City Center:\n\n'
-        '🚕 Rushikonda Beach (12 km) — ₹280 - ₹340 (Cab) | ₹160 (Auto)\n'
-        '🚕 Kailasagiri (9 km) — ₹220 - ₹260 (Cab) | ₹120 (Auto)\n'
-        '🚕 INS Kursura (16 km) — ₹300 - ₹360 (Cab) | ₹180 (Auto)\n'
-        '🚕 Yarada Beach (18 km) — ₹420 - ₹480 (Cab)\n'
-        '🚕 Araku Valley Day Rental (115 km) — ₹2,800 - ₹3,500\n\n'
-        'All fares are approximate standard city rates.',
-    'Food recommendations':
-        'Must-try culinary delights in Visakhapatnam:\n\n'
-        '🍛 Raju Gari Dhaba (Rushikonda) — Famous Andhra spicy prawn roast & chicken fry\n\n'
-        '🐟 Sea Inn — Authentic home-style coastal seafood curry\n\n'
-        '🥞 Sai Ram Parlour (Diamond Park) — Legendary Ghee Podi Dosa & filter coffee\n\n'
-        '🌊 Bamboo Bay (The Park) — Oceanfront fine dining with live coastal barbecue\n\n'
-        'Are you craving vegetarian, spicy Andhra, or coastal seafood?',
-    'Find travel buddies':
-        'Here are verified Travel Buddies currently in Visakhapatnam:\n\n'
-        '👋 Sneha R. (Solo Explorer) — Visiting Rushikonda & Kailasagiri today\n'
-        '📸 Rahul K. (Photography Lover) — Exploring beach road & heritage harbor\n'
-        '🧭 Vikram M. (Local Guide) — Organizing coastal walking tour\n\n'
-        'You can visit the Buddies tab below to send a connect request!',
+  static const _icons = {
+    'best_beaches': Icons.beach_access_rounded,
+    'must_visit': Icons.place_rounded,
+    'plan_itinerary': Icons.route_rounded,
+    'cab_fare': Icons.local_taxi_rounded,
+    'food': Icons.restaurant_rounded,
+    'find_buddies': Icons.people_alt_rounded,
   };
 
   @override
+  void initState() {
+    super.initState();
+    _sessionId = widget.sessionId;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _init());
+  }
+
+  @override
   void dispose() {
-    _textCtrl.dispose();
-    _scrollCtrl.dispose();
-    _focusNode.dispose();
+    _cancel?.cancel();
+    _text.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _sendMessage(String query) {
-    final text = query.trim();
-    if (text.isEmpty) return;
-
-    _textCtrl.clear();
-    setState(() {
-      _messages.add(_ChatMessage(text: text, isUser: true));
-      _isTyping = true;
-    });
-
-    _scrollToBottom();
-
-    Timer(const Duration(milliseconds: 650), () {
-      if (!mounted) return;
-      final reply = _generateReply(text);
-      setState(() {
-        _isTyping = false;
-        _messages.add(_ChatMessage(text: reply, isUser: false));
-      });
-      _scrollToBottom();
-    });
+  Future<void> _init() async {
+    try {
+      final q = await _api.quickActions(CatalogApi.citySlug);
+      if (mounted) setState(() => _quick = q);
+      if (_sessionId != null) {
+        final s = await _api.session(_sessionId!);
+        if (mounted) {
+          setState(() {
+            _messages
+              ..clear()
+              ..addAll(s.messages);
+            _area = s.area;
+          });
+        }
+        _toBottom();
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
   }
 
-  String _generateReply(String prompt) {
-    if (_quickActionResponses.containsKey(prompt)) {
-      return _quickActionResponses[prompt]!;
-    }
-
-    final lower = prompt.toLowerCase();
-    if (lower.contains('beach') || lower.contains('sea') || lower.contains('ocean')) {
-      return _quickActionResponses['Best beaches']!;
-    } else if (lower.contains('itinerary') || lower.contains('plan') || lower.contains('schedule') || lower.contains('day')) {
-      return _quickActionResponses['Plan itinerary']!;
-    } else if (lower.contains('cab') || lower.contains('taxi') || lower.contains('fare') || lower.contains('cost') || lower.contains('auto') || lower.contains('price')) {
-      return _quickActionResponses['Show cab fare']!;
-    } else if (lower.contains('food') || lower.contains('restaurant') || lower.contains('eat') || lower.contains('dinner') || lower.contains('lunch') || lower.contains('cafe')) {
-      return _quickActionResponses['Food recommendations']!;
-    } else if (lower.contains('buddy') || lower.contains('friend') || lower.contains('companion') || lower.contains('guide')) {
-      return _quickActionResponses['Find travel buddies']!;
-    } else if (lower.contains('rushikonda')) {
-      return 'Rushikonda Beach is located about 12 km from city center. It is ideal for water sports, surfing, and speed boating. Entry is free. Would you like to add it to your trip?';
-    } else if (lower.contains('kursura') || lower.contains('submarine')) {
-      return 'INS Kursura Submarine Museum is on RK Beach road. Visiting hours: 2:00 PM – 8:30 PM (closed on Mondays). Ticket: ₹40 adults, ₹20 children.';
-    }
-
-    return 'I\'d be happy to help with that in Visakhapatnam! You can explore top beaches like Rushikonda, visit INS Kursura Submarine, check cab fares, or connect with verified travel buddies.';
-  }
-
-  void _scrollToBottom() {
+  void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
-        _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent + 140,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOut,
-        );
+      if (_scroll.hasClients) {
+        _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
       }
     });
   }
 
-  void _toggleTripItem(String placeName) {
+  Future<void> _ask({String? text, QuickAction? quick}) async {
+    final t = text?.trim() ?? '';
+    if (_streaming || (t.isEmpty && quick == null)) return;
+    final api = _api;
     setState(() {
-      if (_addedTripItems.contains(placeName)) {
-        _addedTripItems.remove(placeName);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Removed $placeName from your trip', style: AppTheme.sans(color: Colors.white)),
-            backgroundColor: AppTheme.darkNavy,
-            duration: const Duration(milliseconds: 1200),
-          ),
-        );
-      } else {
-        _addedTripItems.add(placeName);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Added $placeName to your trip! 🎉', style: AppTheme.sans(color: Colors.white)),
-            backgroundColor: AppTheme.primaryOrange,
-            duration: const Duration(milliseconds: 1400),
-          ),
-        );
-      }
+      _error = null;
+      _streaming = true;
+      _messages.add(AssistantMessage(id: 'local-user', role: 'user', content: quick?.label ?? t, cards: [], status: 'complete', quickAction: quick?.id));
+      _messages.add(AssistantMessage(id: 'local-reply', role: 'assistant', content: '', cards: [], status: 'streaming'));
     });
+    _text.clear();
+    _toBottom();
+    final reply = _messages.last;
+    final user = _messages[_messages.length - 2];
+    _cancel = CancelToken();
+    try {
+      _sessionId ??= (await api.start(city: CatalogApi.citySlug, area: _area)).id;
+      await for (final e in api.ask(_sessionId!, text: quick == null ? t : null, quickAction: quick?.id, cancel: _cancel)) {
+        if (!mounted) return;
+        setState(() {
+          switch (e.event) {
+            case 'start':
+              user.id = e.data['userMessageId'] as String? ?? user.id;
+            case 'status':
+              reply.lookingUp = e.data['text'] as String?;
+            case 'delta':
+              reply.lookingUp = null;
+              reply.content += e.data['text'] as String? ?? '';
+            case 'card':
+              reply.cards.add(e.data);
+            case 'error':
+              reply.status = 'failed';
+              _error = e.data['message'] as String? ?? 'The assistant could not answer.';
+            case 'done':
+              reply.id = e.data['messageId'] as String? ?? reply.id;
+              reply.status = e.data['status'] as String? ?? 'complete';
+              reply.lookingUp = null;
+          }
+        });
+        _toBottom();
+      }
+      if (reply.status == 'streaming') setState(() => reply.status = 'complete');
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          reply.status = 'failed';
+          _error = switch (e.code) {
+            'daily-limit' => "You've reached today's limit for the assistant. It resets tomorrow.",
+            'assistant-busy' => 'The assistant is busy right now. Please try again in a little while.',
+            _ => e.message,
+          };
+        });
+      }
+    } on DioException catch (e) {
+      if (mounted) {
+        setState(() {
+          reply.status = CancelToken.isCancel(e) ? 'stopped' : 'failed';
+          if (!CancelToken.isCancel(e)) _error = 'The connection dropped. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _streaming = false;
+          reply.lookingUp = null;
+          if (reply.content.isEmpty && reply.cards.isEmpty && reply.status != 'complete') _messages.remove(reply);
+        });
+      }
+    }
   }
 
-  void _toggleWishlist(String placeName) {
-    setState(() {
-      if (_wishlistItems.contains(placeName)) {
-        _wishlistItems.remove(placeName);
-      } else {
-        _wishlistItems.add(placeName);
-      }
-    });
-  }
-
-  void _openLocationSelector() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        decoration: const BoxDecoration(
-          color: Color(0xFFFAF2EA),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Future<void> _feedback(AssistantMessage m, String rating) async {
+    if (m.id.startsWith('local')) return;
+    String? reason;
+    if (rating == 'down') {
+      reason = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('What was wrong?'),
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.softBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Select Destination Area',
-              style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 14),
-            ...['Visakhapatnam', 'Araku Valley', 'Bheemili Beach', 'Simhachalam'].map(
-              (city) => ListTile(
-                leading: Icon(
-                  Icons.location_on_rounded,
-                  color: _selectedLocation == city ? AppTheme.primaryOrange : AppTheme.slateText,
-                ),
-                title: Text(
-                  city,
-                  style: AppTheme.sans(
-                    fontSize: 14,
-                    fontWeight: _selectedLocation == city ? FontWeight.bold : FontWeight.w500,
-                    color: _selectedLocation == city ? AppTheme.primaryOrange : AppTheme.darkNavy,
-                  ),
-                ),
-                trailing: _selectedLocation == city
-                    ? const Icon(Icons.check_circle_rounded, color: AppTheme.primaryOrange)
-                    : null,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                onTap: () {
-                  setState(() => _selectedLocation = city);
-                  Navigator.pop(ctx);
-                },
-              ),
-            ),
+            for (final r in const {'wrong': 'It was wrong', 'outdated': 'Out of date', 'unhelpful': 'Not helpful', 'unsafe': 'Unsafe advice', 'other': 'Something else'}.entries)
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, r.key), child: Text(r.value)),
           ],
         ),
-      ),
-    );
+      );
+      if (reason == null) return;
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => m.feedback = rating);
+    try {
+      await _api.feedback(m.id, rating, reason: reason);
+      messenger.showSnackBar(const SnackBar(content: Text('Thanks for the feedback'), duration: Duration(seconds: 1)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
-  void _showSafetySheet() {
-    showModalBottomSheet(
+  Future<void> _setArea() async {
+    final c = TextEditingController(text: _area);
+    final v = await showDialog<String>(
       context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Where are you?'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'An area, e.g. RK Beach, MVP Colony')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('Clear')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Use')),
+        ],
+      ),
+    );
+    if (v == null) return;
+    setState(() {
+      _area = v;
+      // A new area starts a new conversation, so the assistant uses it.
+      if (_messages.isEmpty) _sessionId = null;
+    });
+  }
+
+  Future<void> _history() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        decoration: const BoxDecoration(
-          color: Color(0xFFFAF2EA),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.softBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.6,
+        child: Loader<List<AssistantSession>>(
+          load: _api.sessions,
+          builder: (ctx, items, reload) => ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add_comment_outlined),
+                title: const Text('New chat'),
+                onTap: () => Navigator.pop(ctx, ''),
               ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFFECEB),
-                    shape: BoxShape.circle,
+              const Divider(),
+              if (items.isEmpty) const ListTile(title: Text('No earlier chats')),
+              for (final s in items)
+                ListTile(
+                  title: Text(s.title.isEmpty ? 'Chat' : s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${s.lastMessageAt.day}/${s.lastMessageAt.month}${s.area.isEmpty ? '' : ' · ${s.area}'}'),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () async {
+                      await _api.delete(s.id);
+                      reload();
+                    },
                   ),
-                  child: const Icon(Icons.shield_rounded, color: Color(0xFFE53935), size: 24),
+                  onTap: () => Navigator.pop(ctx, s.id),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Emergency & Safety Hub', style: AppTheme.serif(fontSize: 17, fontWeight: FontWeight.bold)),
-                      Text('Vizag Tourist Police & 24/7 Helpline', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(backgroundColor: Color(0xFFFFEAE6), child: Icon(Icons.sos_rounded, color: Color(0xFFE53935))),
-              title: Text('Tourist Police Patrol (RK Beach)', style: AppTheme.sans(fontSize: 13.5, fontWeight: FontWeight.bold)),
-              subtitle: Text('Toll Free: 112 / 100', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
-              trailing: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935), elevation: 0),
-                onPressed: () => Navigator.pop(ctx),
-                child: Text('Call Now', style: AppTheme.sans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+    if (picked == null || !mounted) return;
+    _cancel?.cancel();
+    setState(() {
+      _messages.clear();
+      _sessionId = picked.isEmpty ? null : picked;
+      _error = null;
+    });
+    if (picked.isNotEmpty) _init();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAEEE2),
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          controller: _scrollCtrl,
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. TOP HEADER & MASCOT HERO BANNER
-              _buildHeroHeader(),
-
-              const SizedBox(height: 12),
-
-              // 2. AI ASSISTANT INTRODUCTION CARD
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildIntroCard(),
-              ),
-
-              const SizedBox(height: 14),
-
-              // 3. 6 QUICK ACTION BUTTONS (2-Column Grid)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildQuickActionsGrid(),
-              ),
-
-              const SizedBox(height: 18),
-
-              // 4. POPULAR PLACES IN VISAKHAPATNAM
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildPopularPlacesSection(),
-              ),
-
-              const SizedBox(height: 16),
-
-              // 5. CHAT INPUT SECTION (Naturally positioned with proper margins, not fixed!)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildChatInputBar(),
-              ),
-
-              // 6. CHAT CONVERSATION STREAM (if user starts chatting)
-              if (_messages.isNotEmpty || _isTyping) ...[
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.primaryOrange,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Conversation',
-                        style: AppTheme.serif(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.darkNavy,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _buildChatStream(),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: _buildBottomBar(),
-    );
-  }
-
-  // 1. TOP HERO HEADER
-  Widget _buildHeroHeader() {
-    return Stack(
-      children: [
-        // Background Scenic Photograph with gradient
-        Positioned.fill(
-          child: ClipRRect(
-            borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(28),
-              bottomRight: Radius.circular(28),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  'assets/images/duration_header_clean.png',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  errorBuilder: (ctx, err, stack) => Image.asset(
-                    'assets/images/beach_card.png',
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.black.withValues(alpha: 0.35),
-                        Colors.black.withValues(alpha: 0.22),
-                        const Color(0xFFFAEEE2).withValues(alpha: 0.85),
-                        const Color(0xFFFAEEE2),
-                      ],
-                      stops: const [0.0, 0.48, 0.86, 1.0],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Header Controls & Title overlay
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top navigation row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Back button
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.10),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: AppTheme.darkNavy,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-
-                  // Travel Buddy Branding
-                  Text(
-                    'Travel Buddy',
-                    style: AppTheme.serif(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-
-                  // Menu 3 dots button
-                  GestureDetector(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Travel Buddy AI Assistant v2.0 (Vizag Guide)', style: AppTheme.sans(color: Colors.white)),
-                          backgroundColor: AppTheme.darkNavy,
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.10),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.more_vert_rounded,
-                        color: AppTheme.darkNavy,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 34),
-
-              // Title, Subtitle, Location Selector & Mascot DP Row
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Left: Titles and location
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Travel Buddy AI',
-                          style: AppTheme.serif(
-                            fontSize: 25,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                            letterSpacing: -0.5,
-                          ).copyWith(
-                            shadows: [
-                              Shadow(
-                                color: Colors.black.withValues(alpha: 0.60),
-                                blurRadius: 10,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Your Personal Travel Assistant',
-                          style: AppTheme.sans(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFFF1E4),
-                          ).copyWith(
-                            shadows: [
-                              Shadow(
-                                color: Colors.black.withValues(alpha: 0.55),
-                                blurRadius: 8,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Location chip pill
-                        GestureDetector(
-                          onTap: _openLocationSelector,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.94),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppTheme.softBorder),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFDC9566).withValues(alpha: 0.12),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.location_on_rounded,
-                                  color: AppTheme.primaryOrange,
-                                  size: 15,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    _selectedLocation,
-                                    style: AppTheme.sans(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.darkNavy,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: AppTheme.darkNavy,
-                                  size: 17,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  // Right: Mascot DP
-                  Container(
-                    width: 86,
-                    height: 86,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2.5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFDC9566).withValues(alpha: 0.25),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/ai_avatar.png',
-                        fit: BoxFit.cover,
-                        errorBuilder: (ctx, err, stack) => Image.asset(
-                          'assets/images/travel_buddy_mascot.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 2. AI ASSISTANT INTRODUCTION CARD
-  Widget _buildIntroCard() {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF9F3),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.softBorder.withValues(alpha: 0.85)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC9566).withValues(alpha: 0.10),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
+      backgroundColor: AppTheme.creamBg,
+      appBar: AppBar(
+        backgroundColor: AppTheme.creamBg,
+        foregroundColor: AppTheme.darkNavy,
+        title: Row(children: [
+          const Icon(Icons.auto_awesome_rounded, color: AppTheme.primaryOrange, size: 20),
+          const SizedBox(width: 6),
+          Text('Travel assistant', style: AppTheme.serif(fontSize: 19, fontWeight: FontWeight.bold)),
+        ]),
+        actions: [
+          IconButton(tooltip: 'Chats', onPressed: _history, icon: const Icon(Icons.history_rounded)),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: Column(
         children: [
-          // Mascot Avatar Circle (AI DP)
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFFFD4BE), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primaryOrange.withValues(alpha: 0.18),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/ai_avatar.png',
-                fit: BoxFit.cover,
-                errorBuilder: (ctx, err, stack) => Image.asset(
-                  'assets/images/travel_buddy_mascot.png',
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          // Greeting & Intro text
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Hi! 👋',
-                  style: AppTheme.serif(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.darkNavy,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Tell me what you want to explore in Visakhapatnam. I can suggest places, itineraries, transport options and even find local travel buddies for you.',
-                  style: AppTheme.sans(
-                    fontSize: 11.5,
-                    height: 1.45,
-                    color: const Color(0xFF55524E),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 3. QUICK ACTION BUTTONS (6 Cards in 2 columns)
-  Widget _buildQuickActionsGrid() {
-    final quickActions = [
-      _QuickActionData(
-        title: 'Best beaches',
-        icon: Icons.beach_access_rounded,
-      ),
-      _QuickActionData(
-        title: 'Must visit places',
-        icon: Icons.map_outlined,
-      ),
-      _QuickActionData(
-        title: 'Plan itinerary',
-        icon: Icons.calendar_month_rounded,
-      ),
-      _QuickActionData(
-        title: 'Show cab fare',
-        icon: Icons.directions_car_rounded,
-      ),
-      _QuickActionData(
-        title: 'Food recommendations',
-        icon: Icons.restaurant_rounded,
-      ),
-      _QuickActionData(
-        title: 'Find travel buddies',
-        icon: Icons.people_alt_rounded,
-      ),
-    ];
-
-    return Column(
-      children: [
-        for (int row = 0; row < quickActions.length; row += 2) ...[
-          Row(
-            children: [
-              Expanded(
-                child: _buildQuickActionCard(quickActions[row]),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildQuickActionCard(quickActions[row + 1]),
-              ),
-            ],
-          ),
-          if (row + 2 < quickActions.length) const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildQuickActionCard(_QuickActionData action) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _sendMessage(action.title),
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF9F3),
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: AppTheme.softBorder.withValues(alpha: 0.8)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFDC9566).withValues(alpha: 0.08),
-                blurRadius: 5,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFECE0),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  action.icon,
-                  color: const Color(0xFFE65100),
-                  size: 17,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  action.title,
-                  style: AppTheme.sans(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.darkNavy,
-                    height: 1.2,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 4. POPULAR PLACES SECTION
-  Widget _buildPopularPlacesSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Heading & View All link (Overflow Safe)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'Popular Places in Visakhapatnam',
-                style: AppTheme.serif(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.darkNavy,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () => _sendMessage('Must visit places'),
-              child: Text(
-                'View All →',
-                style: AppTheme.sans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryOrange,
-                ),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 10),
-
-        // Two Cards Side-by-Side
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // CARD 1: Rushikonda Beach
-            Expanded(
-              child: _buildPlaceCard(
-                name: 'Rushikonda Beach',
-                imagePath: 'assets/images/booking_rushikonda.png',
-                rating: '4.6 (2.1K reviews)',
-                distance: '20 min • 12 km',
-              ),
-            ),
-
-            const SizedBox(width: 10),
-
-            // CARD 2: INS Kursura Museum
-            Expanded(
-              child: _buildPlaceCard(
-                name: 'INS Kursura Museum',
-                imagePath: 'assets/images/booking_submarine.png',
-                rating: '4.5 (1.8K reviews)',
-                distance: '25 min • 16 km',
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPlaceCard({
-    required String name,
-    required String imagePath,
-    required String rating,
-    required String distance,
-  }) {
-    final isAdded = _addedTripItems.contains(name);
-    final isWishlisted = _wishlistItems.contains(name);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF9F3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.softBorder.withValues(alpha: 0.85)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC9566).withValues(alpha: 0.10),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Image with Wishlist Heart button
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-                child: Image.asset(
-                  imagePath,
-                  height: 100,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (ctx, err, stack) => Container(
-                    height: 100,
-                    color: AppTheme.iconBoxBg,
-                    child: const Center(
-                      child: Icon(Icons.image_outlined, color: AppTheme.slateText),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 7,
-                right: 7,
-                child: GestureDetector(
-                  onTap: () => _toggleWishlist(name),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.90),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      isWishlisted ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                      color: isWishlisted ? AppTheme.primaryRed : const Color(0xFF757575),
-                      size: 16,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          Padding(
-            padding: const EdgeInsets.all(9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Title
-                Text(
-                  name,
-                  style: AppTheme.serif(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.darkNavy,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-
-                const SizedBox(height: 4),
-
-                // Rating
-                Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Color(0xFFFFB300), size: 14),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      child: Text(
-                        rating,
-                        style: AppTheme.sans(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.darkNavy,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+            child: _messages.isEmpty
+                ? ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      Text('Ask me anything about your trip', style: AppTheme.serif(fontSize: 22, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Text(
+                        'I look things up in TravelBuddy: places, verified buddies, fares and day plans. Prices are estimates.',
+                        style: AppTheme.sans(color: AppTheme.slateText, height: 1.4),
                       ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 3),
-
-                // Distance
-                Row(
-                  children: [
-                    const Icon(Icons.directions_car_rounded, color: AppTheme.slateText, size: 12),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        distance,
-                        style: AppTheme.sans(
-                          fontSize: 10,
-                          color: AppTheme.slateText,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 8),
-
-                // "+ Add to Trip" Button
-                GestureDetector(
-                  onTap: () => _toggleTripItem(name),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 7.5),
-                    decoration: BoxDecoration(
-                      gradient: isAdded
-                          ? const LinearGradient(colors: [Color(0xFF2E7D32), Color(0xFF388E3C)])
-                          : const LinearGradient(colors: [Color(0xFFFF5E36), Color(0xFFE53935)]),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (isAdded ? Colors.green : AppTheme.primaryRed).withValues(alpha: 0.28),
-                          blurRadius: 5,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        isAdded ? '✓ Added' : '+ Add to Trip',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.sans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 5. CHAT CONVERSATION STREAM
-  Widget _buildChatStream() {
-    return Column(
-      children: [
-        for (final msg in _messages) ...[
-          if (msg.isUser)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 12, left: 40),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF5E36), Color(0xFFE53935)],
-                  ),
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(18),
-                    topRight: Radius.circular(18),
-                    bottomLeft: Radius.circular(18),
-                    bottomRight: Radius.circular(4),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryRed.withValues(alpha: 0.22),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Text(
-                  msg.text,
-                  style: AppTheme.sans(
-                    fontSize: 13,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            )
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 12, right: 24),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      margin: const EdgeInsets.only(top: 2, right: 8),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFFFD4BE), width: 1.2),
-                      ),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'assets/images/ai_avatar.png',
-                          fit: BoxFit.cover,
-                          errorBuilder: (ctx, err, stack) => Image.asset(
-                            'assets/images/travel_buddy_mascot.png',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF9F3),
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(4),
-                            topRight: Radius.circular(18),
-                            bottomLeft: Radius.circular(18),
-                            bottomRight: Radius.circular(18),
-                          ),
-                          border: Border.all(color: AppTheme.softBorder),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFDC9566).withValues(alpha: 0.08),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
+                      const SizedBox(height: 18),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 2.4,
+                        children: [
+                          for (final q in _quick)
+                            InkWell(
+                              onTap: () => _ask(quick: q),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.softBorder)),
+                                child: Row(children: [
+                                  Icon(_icons[q.id] ?? Icons.lightbulb_outline_rounded, color: AppTheme.primaryOrange),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(q.label, maxLines: 2, style: AppTheme.sans(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                                ]),
+                              ),
                             ),
-                          ],
-                        ),
-                        child: Text(
-                          msg.text,
-                          style: AppTheme.sans(
-                            fontSize: 12,
-                            height: 1.45,
-                            color: AppTheme.darkNavy,
-                          ),
-                        ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-
-        // Typing indicator
-        if (_isTyping)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12, left: 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF9F3),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.softBorder),
-              ),
-              child: Row(
+                      if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(_error!, style: AppTheme.sans(color: AppTheme.primaryRed))),
+                    ],
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                    itemCount: _messages.length + (_error != null ? 1 : 0),
+                    itemBuilder: (context, i) {
+                      if (i >= _messages.length) {
+                        return Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(_error!, textAlign: TextAlign.center, style: AppTheme.sans(color: AppTheme.primaryRed)),
+                        );
+                      }
+                      return _message(_messages[i]);
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryOrange),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ActionChip(
+                      avatar: const Icon(Icons.location_on_outlined, size: 16),
+                      label: Text(_area.isEmpty ? 'Add where you are' : _area),
+                      onPressed: _setArea,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Travel Buddy AI is thinking...',
-                    style: AppTheme.sans(fontSize: 11.5, color: AppTheme.slateText),
-                  ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 2000,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (v) => _ask(text: v),
+                        decoration: InputDecoration(
+                          hintText: 'Ask about places, fares, buddies…',
+                          counterText: '',
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _streaming
+                        ? IconButton.filled(
+                            tooltip: 'Stop',
+                            style: IconButton.styleFrom(backgroundColor: AppTheme.darkNavy),
+                            onPressed: () => _cancel?.cancel(),
+                            icon: const Icon(Icons.stop_rounded, color: Colors.white),
+                          )
+                        : IconButton.filled(
+                            style: IconButton.styleFrom(backgroundColor: AppTheme.primaryOrange),
+                            onPressed: () => _ask(text: _text.text),
+                            icon: const Icon(Icons.send_rounded, color: Colors.white),
+                          ),
+                  ]),
                 ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  // 6. CHAT INPUT BAR
-  Widget _buildChatInputBar() {
-    return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: AppTheme.softBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC9566).withValues(alpha: 0.12),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // Magic Wand / Spark Icon
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFECE0),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Icon(
-              Icons.auto_awesome_rounded,
-              color: AppTheme.primaryOrange,
-              size: 16,
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // Text Field with clean placeholder
-          Expanded(
-            child: TextField(
-              controller: _textCtrl,
-              focusNode: _focusNode,
-              onSubmitted: _sendMessage,
-              style: AppTheme.sans(
-                fontSize: 12.5,
-                color: AppTheme.darkNavy,
-                fontWeight: FontWeight.w500,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Ask me anything about Visakhapatnam...',
-                hintStyle: AppTheme.sans(
-                  fontSize: 11.5,
-                  color: const Color(0xFF9E9E9E),
-                ),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-            ),
-          ),
-
-          // Microphone Icon (UI Only)
-          GestureDetector(
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Listening... (Speech input simulated)', style: AppTheme.sans(color: Colors.white)),
-                  backgroundColor: AppTheme.primaryOrange,
-                  duration: const Duration(seconds: 1),
-                ),
-              );
-            },
-            child: Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.mic_rounded,
-                color: Color(0xFF1E3A8A),
-                size: 20,
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 4),
-
-          // Send Button
-          GestureDetector(
-            onTap: () => _sendMessage(_textCtrl.text),
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFF5E36), Color(0xFFE53935)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primaryRed.withValues(alpha: 0.35),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.send_rounded,
-                  color: Colors.white,
-                  size: 16,
-                ),
               ),
             ),
           ),
@@ -1355,283 +388,201 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
     );
   }
 
-  // 7. BOTTOM NAVIGATION BAR
-  Widget _buildBottomBar() {
-    return Container(
-      color: Colors.transparent,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              // Custom Curved Notched Pill Container
-              CustomPaint(
-                size: const Size(double.infinity, 64),
-                painter: const _CurvedNotchedPillPainter(
-                  backgroundColor: Color(0xFFF7ECE1),
-                  borderColor: Color(0xFFEEDCCA),
-                ),
-                child: Container(
-                  height: 64,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildNavItem(
-                          index: 0,
-                          icon: Icons.home_outlined,
-                          activeIcon: Icons.home_rounded,
-                          label: 'Home',
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildNavItem(
-                          index: 1,
-                          icon: Icons.favorite_border_rounded,
-                          activeIcon: Icons.favorite_rounded,
-                          label: 'Wishlist',
-                        ),
-                      ),
-
-                      // Center gap for SOS shield button
-                      const SizedBox(width: 58),
-
-                      Expanded(
-                        child: _buildNavItem(
-                          index: 3,
-                          icon: Icons.people_outline_rounded,
-                          activeIcon: Icons.people_rounded,
-                          label: 'Buddies',
-                        ),
-                      ),
-                      Expanded(
-                        child: _buildNavItem(
-                          index: 4,
-                          icon: Icons.person_outline_rounded,
-                          activeIcon: Icons.person_rounded,
-                          label: 'Profile',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Central Emergency / Safety Button with Shield
-              Positioned(
-                top: -14,
-                child: GestureDetector(
-                  onTap: _showSafetySheet,
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFF5E36), Color(0xFFE53935)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFE53935).withValues(alpha: 0.38),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const Icon(
-                            Icons.shield_rounded,
-                            color: Colors.white,
-                            size: 28,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 3.2,
-                                  height: 8.5,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE53935),
-                                    borderRadius: BorderRadius.circular(1.5),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Container(
-                                  width: 3.2,
-                                  height: 3.2,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFE53935),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+  Widget _message(AssistantMessage m) {
+    if (m.role == 'user') {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+          decoration: const BoxDecoration(
+            color: AppTheme.primaryOrange,
+            borderRadius: BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16), bottomLeft: Radius.circular(16), bottomRight: Radius.circular(4)),
           ),
+          child: Text(m.content, style: AppTheme.sans(color: Colors.white)),
         ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required int index,
-    required IconData icon,
-    required IconData activeIcon,
-    required String label,
-  }) {
-    final isSelected = _selectedNavIndex == index;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (index == 0) {
-          Navigator.pop(context);
-        } else {
-          setState(() => _selectedNavIndex = index);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Switched to $label tab', style: AppTheme.sans(color: Colors.white)),
-              backgroundColor: AppTheme.darkNavy,
-              duration: const Duration(milliseconds: 800),
-            ),
-          );
-        }
-      },
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            isSelected ? activeIcon : icon,
-            color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
-            size: 22,
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: AppTheme.sans(
-              fontSize: 10.5,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
+          if (m.lookingUp != null || (m.status == 'streaming' && m.content.isEmpty))
+            Row(children: [
+              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 8),
+              Text(m.lookingUp ?? 'Thinking…', style: AppTheme.sans(fontSize: 12.5, color: AppTheme.slateText)),
+            ]),
+          if (m.content.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.softBorder)),
+              child: MarkdownBody(
+                data: m.content,
+                selectable: true,
+                styleSheet: MarkdownStyleSheet(p: AppTheme.sans(fontSize: 14, height: 1.45)),
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Container(
-            width: 4,
-            height: 4,
-            decoration: BoxDecoration(
-              color: isSelected ? AppTheme.primaryOrange : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-          ),
+          for (final c in m.cards) Padding(padding: const EdgeInsets.only(top: 8), child: _card(c)),
+          if (m.status == 'blocked') Text('I can\'t help with that.', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
+          if (m.status == 'stopped') Text('Stopped.', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
+          if (m.status == 'complete' && !m.id.startsWith('local'))
+            Row(children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Helpful',
+                onPressed: () => _feedback(m, 'up'),
+                icon: Icon(m.feedback == 'up' ? Icons.thumb_up_alt_rounded : Icons.thumb_up_alt_outlined, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Not helpful',
+                onPressed: () => _feedback(m, 'down'),
+                icon: Icon(m.feedback == 'down' ? Icons.thumb_down_alt_rounded : Icons.thumb_down_alt_outlined, size: 18),
+              ),
+            ]),
         ],
       ),
     );
   }
-}
 
-class _QuickActionData {
-  final String title;
-  final IconData icon;
+  Widget _cardBox({required List<Widget> children, VoidCallback? onTap}) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFFFFFAF5), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppTheme.softBorder)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        ),
+      );
 
-  const _QuickActionData({
-    required this.title,
-    required this.icon,
-  });
-}
+  String? _money(Object? o) => Money.fromJson(o)?.label;
 
-class _CurvedNotchedPillPainter extends CustomPainter {
-  final Color backgroundColor;
-  final Color borderColor;
-
-  const _CurvedNotchedPillPainter({
-    required this.backgroundColor,
-    required this.borderColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final r = h / 2;
-    final cx = w / 2;
-
-    const double notchRadius = 32.0;
-    const double s = 14.0;
-
-    final path = Path();
-    path.moveTo(r, 0);
-
-    path.lineTo(cx - notchRadius - s, 0);
-
-    path.cubicTo(
-      cx - notchRadius - 4, 0,
-      cx - notchRadius + 2, 25,
-      cx, 25,
-    );
-
-    path.cubicTo(
-      cx + notchRadius - 2, 25,
-      cx + notchRadius + 4, 0,
-      cx + notchRadius + s, 0,
-    );
-
-    path.lineTo(w - r, 0);
-
-    path.arcToPoint(
-      Offset(w - r, h),
-      radius: Radius.circular(r),
-      clockwise: true,
-    );
-
-    path.lineTo(r, h);
-
-    path.arcToPoint(
-      Offset(r, 0),
-      radius: Radius.circular(r),
-      clockwise: true,
-    );
-
-    path.close();
-
-    canvas.drawShadow(
-      path,
-      const Color(0xFFDC9566).withValues(alpha: 0.18),
-      12,
-      false,
-    );
-
-    final fillPaint = Paint()
-      ..color = backgroundColor
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, fillPaint);
-
-    final strokePaint = Paint()
-      ..color = borderColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawPath(path, strokePaint);
+  Widget _card(Map<String, dynamic> c) {
+    switch (c['type']) {
+      case 'place':
+        final id = c['id'] as String?;
+        final price = _money(c['priceFrom']);
+        return _cardBox(
+          onTap: id == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaceScreen(placeId: id))),
+          children: [
+            Row(children: [
+              CatalogPhoto(CatalogImage(url: c['imageUrl'] as String?, asset: c['imageAsset'] as String?), width: 56, height: 56, radius: 10),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(c['name'] as String? ?? '', style: AppTheme.sans(fontWeight: FontWeight.w800)),
+                  Text(c['tagline'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
+                  if (price != null) Text('From $price', style: AppTheme.sans(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryOrange)),
+                ]),
+              ),
+              if (id != null) SaveHeart(placeId: id, size: 18),
+            ]),
+            if (id != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => showAddToTripSheet(context, title: c['name'] as String? ?? 'Place', placeId: id),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Add to trip'),
+                ),
+              ),
+          ],
+        );
+      case 'buddy':
+        final id = c['id'] as String?;
+        final rate = _money(c['hourlyRate']);
+        final rating = (c['rating'] as num?)?.toDouble();
+        return _cardBox(
+          onTap: id == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BuddyProfileScreen(buddyId: id))),
+          children: [
+            Row(children: [
+              PersonAvatar(name: c['displayName'] as String? ?? ''),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Text(c['displayName'] as String? ?? '', style: AppTheme.sans(fontWeight: FontWeight.w800))),
+                    if (c['verified'] == true) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.verified_rounded, size: 15, color: Color(0xFF2563EB))),
+                  ]),
+                  RatingLine(rating: rating, count: (c['reviewCount'] as num?)?.toInt() ?? 0),
+                ]),
+              ),
+              if (rate != null) Text('$rate/hr', style: AppTheme.sans(fontWeight: FontWeight.bold, color: AppTheme.primaryOrange)),
+            ]),
+          ],
+        );
+      case 'fare':
+        return _cardBox(children: [
+          Text('${c['from']} → ${c['to']}', style: AppTheme.sans(fontWeight: FontWeight.w800)),
+          Text('About ${c['distanceKm']} km${c['night'] == true ? ' · night rates' : ''}', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
+          const SizedBox(height: 6),
+          for (final o in (c['options'] as List?) ?? const [])
+            if (o is Map)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Expanded(child: Text('${o['label']} (${o['seats']} seats)', style: AppTheme.sans(fontSize: 13))),
+                  Text('${_money(o['low']) ?? ''}–${_money(o['high']) ?? ''}', style: AppTheme.sans(fontSize: 13, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+          if ((c['note'] as String?)?.isNotEmpty ?? false) Text(c['note'] as String, style: AppTheme.sans(fontSize: 11, color: AppTheme.slateText)),
+        ]);
+      case 'itinerary':
+        return _cardBox(children: [
+          Text('Day plan · ${c['start']}–${c['end']}', style: AppTheme.sans(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          for (final s in (c['stops'] as List?) ?? const [])
+            if (s is Map)
+              InkWell(
+                onTap: s['placeId'] == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaceScreen(placeId: s['placeId'] as String))),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: 92, child: Text('${s['arrive']}–${s['leave']}', style: AppTheme.sans(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(s['name'] as String? ?? '', style: AppTheme.sans(fontSize: 13)),
+                        if ((s['travelMinutes'] as num? ?? 0) > 0)
+                          Text(
+                            '${s['travelMinutes']} min travel${_money(s['cabEstimate']) == null ? '' : ' · cab ≈ ${_money(s['cabEstimate'])}'}',
+                            style: AppTheme.sans(fontSize: 11, color: AppTheme.slateText),
+                          ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+          if ((c['note'] as String?)?.isNotEmpty ?? false) Text(c['note'] as String, style: AppTheme.sans(fontSize: 11, color: AppTheme.slateText)),
+        ]);
+      case 'experience':
+        final id = c['id'] as String?;
+        final price = _money(c['priceFrom']);
+        return _cardBox(
+          onTap: id == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExperienceScreen(experienceId: id))),
+          children: [
+            Text(c['title'] as String? ?? '', style: AppTheme.sans(fontWeight: FontWeight.w800)),
+            Text(c['summary'] as String? ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
+            Text('${c['durationDays']} days${price == null ? '' : ' · from $price'}', style: AppTheme.sans(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryOrange)),
+          ],
+        );
+      case 'action':
+        final ok = c['ok'] == true;
+        return Row(children: [
+          Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 18, color: ok ? AppTheme.successGreen : AppTheme.primaryRed),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              ok ? '${c['name']} added to your ${c['kind'] == 'wishlist' ? 'wishlist' : 'trip'}' : 'Could not add ${c['name']}',
+              style: AppTheme.sans(fontSize: 12.5),
+            ),
+          ),
+        ]);
+      default:
+        return const SizedBox.shrink();
+    }
   }
-
-  @override
-  bool shouldRepaint(covariant _CurvedNotchedPillPainter oldDelegate) =>
-      oldDelegate.backgroundColor != backgroundColor ||
-      oldDelegate.borderColor != borderColor;
 }

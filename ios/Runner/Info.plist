@@ -2,6 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>TravelBuddy uses the camera for your profile photo and to photograph your ID for verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TravelBuddy lets you choose a profile photo from your library.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Lets debug builds reach the local backend over HTTP; the
+		     production API is HTTPS. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -65,6 +76,35 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>in.travelbuddy.kyc</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>travelbuddy</string>
+			</array>
+		</dict>
+	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>tel</string>
+		<string>sms</string>
+		<string>mailto</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>TravelBuddy uses your location to show how far places are and, while SOS is on, to share where you are with your emergency contacts.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>While SOS is on, TravelBuddy keeps sharing your location with your emergency contacts even if you leave the app. It stops when you tap "I'm safe".</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

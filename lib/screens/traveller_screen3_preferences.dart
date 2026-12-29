@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
+import '../api/profile_api.dart';
+import '../api/reference.dart';
+import '../session/session.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import 'traveller_screen4_purpose.dart';
@@ -56,13 +60,36 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
     widget.data.interests = _interests;
   }
 
-  void _onContinue() {
+  bool _busy = false;
+
+  /// Saves the buddy preferences (used to rank buddies), then goes on.
+  Future<void> _onContinue() async {
+    if (_busy) return;
     _saveToData();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TravellerPurposeScreen(data: widget.data),
-      ),
-    );
+    if (_ageMin > _ageMax) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The minimum age is above the maximum.')));
+      return;
+    }
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      await ProfileApi(session.api).putTravellerPreferences(
+        languages: ref.codes('languages', _languagesKnown),
+        ageMin: _ageMin.clamp(18, 99),
+        ageMax: _ageMax.clamp(18, 99),
+        gender: switch (_preferredGender) { 'Male' => 'male', 'Female' => 'female', _ => null },
+        background: _buddyBackground.isEmpty ? null : ref.code('backgrounds', _buddyBackground),
+        interests: ref.codes('interests', _interests),
+      );
+      navigator.push(MaterialPageRoute(builder: (_) => TravellerPurposeScreen(data: widget.data)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.fieldErrors.values.firstOrNull ?? e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _onSkip() {

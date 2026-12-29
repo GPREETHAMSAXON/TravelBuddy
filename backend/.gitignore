@@ -1,0 +1,13 @@
+.env
+.routes.txt
+api/bin/
+api/coverage.out
+ai/.venv/
+ai/**/__pycache__/
+ai/.pytest_cache/
+ai/.ruff_cache/
+infra/terraform/**/.terraform/
+infra/terraform/**/*.tfstate*
+infra/terraform/**/*.tfvars
+!infra/terraform/**/example.tfvars
+ai/evals/report.json

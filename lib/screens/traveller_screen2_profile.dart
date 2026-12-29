@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
+import '../api/profile_api.dart';
+import '../api/reference.dart';
+import '../session/session.dart';
+import '../widgets/avatar_picker.dart';
+import '../widgets/form_widgets.dart';
+import 'auth/verify_code_screen.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import 'traveller_screen3_preferences.dart';
@@ -16,12 +23,14 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
   late TextEditingController _emailCtrl;
   late TextEditingController _passwordCtrl;
   late TextEditingController _phoneCtrl;
-  bool _obscurePassword = true;
+  final bool _obscurePassword = true;
   String _gender = '';
   bool _acceptedTerms = false;
   String _nationality = '';
   DateTime? _dob;
   String _countryCode = '+91';
+  bool _busy = false;
+  String? _avatarUrl;
 
   final List<String> _countries = [
     'India', 'United States', 'United Kingdom', 'Germany', 'France',
@@ -47,6 +56,28 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
     _nationality = d.nationality;
     _dob = d.dateOfBirth;
     _countryCode = d.countryCode;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSaved());
+  }
+
+  /// Fills the form with what is already saved (when coming back to edit).
+  Future<void> _loadSaved() async {
+    final session = Session.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      final p = await ProfileApi(session.api).traveller();
+      if (!mounted) return;
+      final phone = session.user?.phone ?? '';
+      setState(() {
+        if (_nameCtrl.text.isEmpty) _nameCtrl.text = session.user?.displayName ?? '';
+        _nationality = ref.label('countries', p['nationality'] as String?) ?? _nationality;
+        _dob = DateTime.tryParse(p['dateOfBirth'] as String? ?? '') ?? _dob;
+        _gender = ref.label('genders', p['gender'] as String?) ?? _gender;
+        _avatarUrl = (p['avatar'] as Map?)?['large'] as String?;
+        if (_phoneCtrl.text.isEmpty && phone.startsWith('+91')) _phoneCtrl.text = phone.substring(3);
+      });
+    } on ApiException {
+      // Not fatal: the form simply starts empty.
+    }
   }
 
   @override
@@ -70,13 +101,54 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
     widget.data.countryCode = _countryCode;
   }
 
-  void _onContinue() {
+  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  /// Saves name, nationality, date of birth and gender; confirms a new
+  /// phone number by SMS; then goes on to preferences.
+  Future<void> _onContinue() async {
+    if (_busy) return;
     _saveToData();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TravellerPreferencesScreen(data: widget.data),
-      ),
-    );
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) return _toast('Please enter your name.');
+    if (_nationality.isEmpty) return _toast('Please choose your nationality.');
+    if (_dob == null) return _toast('Please choose your date of birth.');
+    final now = DateTime.now();
+    final eighteen = DateTime(_dob!.year + 18, _dob!.month, _dob!.day);
+    if (eighteen.isAfter(now)) return _toast('You need to be 18 or older to use TravelBuddy.');
+    final cc = _countryCode.replaceAll(RegExp(r'[^+0-9]'), '');
+    final phone = _phoneCtrl.text.trim().isEmpty ? '' : toE164(_phoneCtrl.text, countryCode: cc);
+    if (phone.isNotEmpty && !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+      return _toast('Please enter a valid phone number.');
+    }
+
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      final api = ProfileApi(session.api);
+      if (name != session.user?.displayName) session.setUser(await session.auth.updateMe(displayName: name));
+      await api.putTravellerBasics(
+        nationality: ref.code('countries', _nationality) ?? _nationality,
+        dateOfBirth: _dob!,
+        gender: _gender.isEmpty ? null : ref.code('genders', _gender),
+      );
+      void next(BuildContext c) => Navigator.of(c).pushReplacement(
+            MaterialPageRoute(builder: (_) => TravellerPreferencesScreen(data: widget.data)),
+          );
+      final user = session.user;
+      if (phone.isNotEmpty && (user?.phone != phone || !(user?.phoneVerified ?? false))) {
+        navigator.push(MaterialPageRoute(
+          builder: (_) => VerifyCodeScreen(purpose: 'verify_phone', destination: phone, onDone: next, onSkip: next),
+        ));
+      } else {
+        navigator.push(MaterialPageRoute(builder: (_) => TravellerPreferencesScreen(data: widget.data)));
+      }
+    } on ApiException catch (e) {
+      _toast(e.fieldErrors.values.firstOrNull ?? e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _pickDate() async {
@@ -387,38 +459,23 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
                   ),
                   const SizedBox(height: 18),
 
+                  // Photo (optional): travellers with a photo get more buddy accepts
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: AvatarPicker(
+                        initialUrl: _avatarUrl,
+                        onChanged: (u) => _avatarUrl = u,
+                      ),
+                    ),
+                  ),
+
                   // Full Name
                   _buildField(
                     label: 'Full Name',
                     controller: _nameCtrl,
                     icon: Icons.person_outline_rounded,
                     hint: 'Enter your full name',
-                  ),
-
-                  // Email
-                  _buildField(
-                    label: 'Email Address',
-                    controller: _emailCtrl,
-                    icon: Icons.mail_outline_rounded,
-                    hint: 'Enter your email address',
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-
-                  // Password
-                  _buildField(
-                    label: 'Create Password',
-                    controller: _passwordCtrl,
-                    icon: Icons.lock_outline_rounded,
-                    hint: 'Create a password',
-                    isPassword: true,
-                    suffix: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        color: AppTheme.slateText,
-                        size: 20,
-                      ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                    ),
                   ),
 
                   // Nationality
@@ -641,60 +698,6 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
                     ],
                   ),
 
-                  // Terms & Conditions
-                  GestureDetector(
-                    onTap: () => setState(() => _acceptedTerms = !_acceptedTerms),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 20, height: 20,
-                          decoration: BoxDecoration(
-                            color: _acceptedTerms ? AppTheme.primaryOrange : Colors.white,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: _acceptedTerms ? AppTheme.primaryOrange : const Color(0xFFD1D5DB),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: _acceptedTerms
-                              ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
-                              : null,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: RichText(
-                            text: TextSpan(children: [
-                              TextSpan(
-                                text: 'I agree to the ',
-                                style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText),
-                              ),
-                              TextSpan(
-                                text: 'Terms & Conditions',
-                                style: AppTheme.sans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.primaryOrange,
-                                ),
-                              ),
-                              TextSpan(
-                                text: ' and ',
-                                style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText),
-                              ),
-                              TextSpan(
-                                text: 'Privacy Policy.',
-                                style: AppTheme.sans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.primaryOrange,
-                                ),
-                              ),
-                            ]),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

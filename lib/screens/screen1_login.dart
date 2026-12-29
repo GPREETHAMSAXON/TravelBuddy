@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
 import '../models/buddy_registration_data.dart';
-import '../models/traveller_registration_data.dart';
+import '../session/landing.dart';
+import '../session/session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/gradient_button.dart';
+import '../widgets/form_widgets.dart';
+import 'auth/forgot_password_screen.dart';
+import 'auth/phone_login_screen.dart';
+import 'auth/sign_up_screen.dart';
 import 'screen0_onboarding.dart';
-import 'screen2_identity.dart';
-import 'screen5_dashboard.dart';
-import 'traveller_screen2_profile.dart';
-import 'traveller_screen7_home.dart';
 
 class Screen1Login extends StatefulWidget {
   final bool? isBuddyPortal;
@@ -19,18 +20,18 @@ class Screen1Login extends StatefulWidget {
 
 class _Screen1LoginState extends State<Screen1Login> {
   late TextEditingController _emailController;
-  late TextEditingController _phoneController;
   late TextEditingController _passwordController;
   bool _obscurePassword = true;
-  bool _rememberMe = true;
   bool _isBuddyPortal = false;
+  bool _busy = false;
+  String? _error;
+  Map<String, String> _fieldErrors = {};
 
   @override
   void initState() {
     super.initState();
     _isBuddyPortal = widget.isBuddyPortal ?? false;
     _emailController = TextEditingController();
-    _phoneController = TextEditingController();
     _passwordController = TextEditingController();
   }
 
@@ -38,9 +39,8 @@ class _Screen1LoginState extends State<Screen1Login> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final data = RegistrationScope.of(context);
-    _emailController.text = data.loginEmail;
-    _phoneController.text = data.loginPhone;
-    _rememberMe = data.rememberMe;
+    if (_emailController.text.isEmpty) _emailController.text = data.loginEmail;
+    _error ??= Session.of(context).signedOutReason;
     if (widget.isBuddyPortal != null) {
       _isBuddyPortal = widget.isBuddyPortal!;
     } else {
@@ -51,180 +51,102 @@ class _Screen1LoginState extends State<Screen1Login> {
   @override
   void dispose() {
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  // Clicking "Login as Buddy" goes directly to Dashboard (Screen 5)
-  void _onLoginPressed() {
-    final data = RegistrationScope.of(context);
-    data.loginEmail = _emailController.text;
-    data.loginPhone = _phoneController.text;
-    data.rememberMe = _rememberMe;
-    data.isBuddyPortalActive = _isBuddyPortal;
+  String get _portalRole => _isBuddyPortal ? 'buddy' : 'traveller';
 
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (context) => const Screen5BuddyDashboard(),
-      ),
-      (route) => false,
-    );
+  /// Signs in with email and password, then opens the right screen for the
+  /// account (onboarding if the profile isn't set up yet).
+  Future<void> _login() async {
+    final email = _emailController.text.trim();
+    final errors = <String, String>{
+      if (!looksLikeEmail(email)) 'email': 'Enter the email address you signed up with.',
+      if (_passwordController.text.isEmpty) 'password': 'Enter your password.',
+    };
+    setState(() {
+      _fieldErrors = errors;
+      _error = null;
+    });
+    if (errors.isNotEmpty) return;
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    RegistrationScope.of(context)
+      ..loginEmail = email
+      ..isBuddyPortalActive = _isBuddyPortal;
+    try {
+      final auth = await session.auth.login(email, _passwordController.text);
+      await session.signIn(auth);
+      if (!mounted) return;
+      if (!auth.user.roles.contains(_portalRole) && !await _offerRole()) return;
+      if (!mounted) return;
+      await goToLanding(context, preferRole: _portalRole);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  // Clicking "Login as Traveller" goes directly to Traveller Home Page
-  void _onTravellerLoginPressed() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (context) => TravellerHomeScreen(
-          data: TravellerRegistrationData(
-            email: _emailController.text,
-          ),
-        ),
-      ),
-      (route) => false,
-    );
-  }
-
-  // Clicking "New Traveller?" navigates to Registration / Verification Flow (Screen 2)
-  void _onNewTravellerPressed() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => TravellerProfileScreen(
-          data: TravellerRegistrationData(
-            email: _emailController.text,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Clicking "New to Travel Buddy?" navigates to Registration / Verification Flow (Screen 2)
-  void _onNewToTravelBuddyPressed() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const Screen2IdentityVerification(),
-      ),
-    );
-  }
-
-  // Forgot Password Dialog
-  void _showForgotPasswordDialog() {
-    final resetController = TextEditingController(text: _emailController.text);
-    showDialog(
+  /// The account doesn't have the role of the portal chosen: offer to add
+  /// it (a traveller can also become a buddy, and the other way round).
+  /// Returns false when the user stays on the login screen.
+  Future<bool> _offerRole() async {
+    final session = Session.of(context);
+    final role = _portalRole;
+    final add = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Reset Password',
-          style: AppTheme.serif(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Enter your email address to receive password reset link:',
-                style: AppTheme.sans(fontSize: 12.5, color: AppTheme.slateText),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: resetController,
-                style: AppTheme.sans(fontSize: 13.5),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.mail_outline_rounded, color: AppTheme.primaryOrange, size: 20),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ],
-          ),
-        ),
+        title: Text(role == 'buddy' ? 'Become a local buddy?' : 'Travel with TravelBuddy?'),
+        content: Text(role == 'buddy'
+            ? 'This account is a traveller account. You can also guide travellers with it after verifying your identity.'
+            : 'This account is a buddy account. You can also use it to book buddies on your own trips.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: AppTheme.sans(color: AppTheme.slateText)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryOrange,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Password reset instructions sent to ${resetController.text}', style: AppTheme.sans(color: Colors.white)),
-                  backgroundColor: AppTheme.darkNavy,
-                  duration: const Duration(seconds: 3),
-                ),
-              );
-            },
-            child: const Text('Send Link', style: TextStyle(color: Colors.white)),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
         ],
       ),
     );
+    if (add != true) {
+      // Continue with the role the account already has.
+      setState(() => _isBuddyPortal = !_isBuddyPortal);
+      return true;
+    }
+    final user = await session.auth.addRole(role);
+    session.setUser(user);
+    await session.api.refresh(); // the new access token carries the role
+    return true;
   }
 
-  // Google Sign-In Simulation
+  void _onNewTravellerPressed() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignUpScreen(role: 'traveller')));
+  }
+
+  void _onNewToTravelBuddyPressed() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignUpScreen(role: 'buddy')));
+  }
+
+  void _showForgotPasswordDialog() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ForgotPasswordScreen(initial: _emailController.text.trim())),
+    );
+  }
+
+  void _openPhoneLogin() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PhoneLoginScreen(preferRole: _portalRole)));
+  }
+
+  // Google sign-in needs OAuth client IDs from Google Cloud (Android,
+  // iOS, web) and the google_sign_in plugin; until they are set up the
+  // button explains that.
   void _showGoogleSignInModal() {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Image.asset('assets/images/google_icon.png', width: 24, height: 24),
-                const SizedBox(width: 12),
-                Text(
-                  'Sign in with Google',
-                  style: AppTheme.sans(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Choose an account to continue to Travel Buddy',
-              style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFFF5E36),
-                child: Text('P', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-              title: Text('Priya Sharma', style: AppTheme.sans(fontSize: 14, fontWeight: FontWeight.bold)),
-              subtitle: Text('priya.sharma.guide@travelbuddy.com', style: AppTheme.sans(fontSize: 12, color: AppTheme.slateText)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _onLoginPressed();
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF64748B),
-                child: Icon(Icons.add, color: Colors.white),
-              ),
-              title: Text('Use another account', style: AppTheme.sans(fontSize: 14)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _onLoginPressed();
-              },
-            ),
-          ],
-        ),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Google sign-in'),
+        content: const Text('Google sign-in isn\'t switched on yet. Please sign in with your email or phone for now.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
       ),
     );
   }
@@ -615,32 +537,32 @@ class _Screen1LoginState extends State<Screen1Login> {
                   const SizedBox(height: 16),
 
                   // Input Fields
-                  _buildInputField(
+                  ErrorBanner(_error),
+                  AppField(
                     label: 'Email Address',
                     controller: _emailController,
                     icon: Icons.mail_outline_rounded,
+                    error: _fieldErrors['email'],
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
                   ),
-                  if (_isBuddyPortal) ...[
-                    const SizedBox(height: 12),
-                    _buildInputField(
-                      label: 'Mobile Number',
-                      controller: _phoneController,
-                      icon: Icons.phone_outlined,
-                    ),
-                  ],
                   const SizedBox(height: 12),
 
-                  _buildInputField(
+                  AppField(
                     label: 'Password',
                     controller: _passwordController,
                     icon: Icons.lock_outline_rounded,
-                    isPassword: true,
-                    obscureText: _obscurePassword,
-                    onToggleVisibility: () {
+                    error: _fieldErrors['password'],
+                    obscure: _obscurePassword,
+                    onToggleObscure: () {
                       setState(() {
                         _obscurePassword = !_obscurePassword;
                       });
                     },
+                    autofillHints: const [AutofillHints.password],
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _login(),
                   ),
                   const SizedBox(height: 14),
 
@@ -649,43 +571,17 @@ class _Screen1LoginState extends State<Screen1Login> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _rememberMe = !_rememberMe;
-                          });
-                        },
+                        onTap: _openPhoneLogin,
                         child: Row(
                           children: [
-                            Container(
-                              width: 20,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: _rememberMe
-                                    ? AppTheme.primaryOrange
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(
-                                  color: _rememberMe
-                                      ? AppTheme.primaryOrange
-                                      : const Color(0xFFD1D5DB),
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: _rememberMe
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      color: Colors.white,
-                                      size: 14,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 8),
+                            const Icon(Icons.sms_outlined, size: 15, color: AppTheme.primaryOrange),
+                            const SizedBox(width: 6),
                             Text(
-                              'Remember Me',
+                              'Sign in with a code',
                               style: AppTheme.sans(
                                 fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.darkNavy,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.primaryOrange,
                               ),
                             ),
                           ],
@@ -717,9 +613,10 @@ class _Screen1LoginState extends State<Screen1Login> {
                   const SizedBox(height: 20),
 
                   // Login CTA Button (Dynamic: Buddy Dashboard or Traveller Setup)
-                  GradientButton(
+                  BusyButton(
                     text: _isBuddyPortal ? 'Login as Buddy' : 'Login as Traveller',
-                    onPressed: _isBuddyPortal ? _onLoginPressed : _onTravellerLoginPressed,
+                    busy: _busy,
+                    onPressed: _login,
                   ),
                   const SizedBox(height: 20),
 
@@ -912,90 +809,6 @@ class _Screen1LoginState extends State<Screen1Login> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildInputField({
-    required String label,
-    required TextEditingController controller,
-    required IconData icon,
-    bool isPassword = false,
-    bool obscureText = false,
-    VoidCallback? onToggleVisibility,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.inputBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.softBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC9566).withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppTheme.iconBoxBg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: AppTheme.iconOrange,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: AppTheme.sans(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.lightSlate,
-                  ),
-                ),
-                TextField(
-                  controller: controller,
-                  obscureText: isPassword && obscureText,
-                  style: AppTheme.sans(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.darkNavy,
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.only(top: 2, bottom: 2),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (isPassword)
-            IconButton(
-              icon: Icon(
-                obscureText
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: AppTheme.lightSlate,
-                size: 20,
-              ),
-              onPressed: onToggleVisibility,
-            ),
-        ],
       ),
     );
   }

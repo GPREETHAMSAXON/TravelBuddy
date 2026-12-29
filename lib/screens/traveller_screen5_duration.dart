@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../api/api_error.dart';
+import '../api/profile_api.dart';
+import '../api/reference.dart';
+import '../session/session.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import 'traveller_screen6_passport.dart';
@@ -55,22 +59,34 @@ class _TravellerDurationScreenState extends State<TravellerDurationScreen> {
         : 'Customizable';
   }
 
-  void _onContinue() {
-    widget.data.stayDuration = _selected;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TravellerPassportScreen(data: widget.data),
-      ),
-    );
+  bool _busy = false;
+
+  /// Saves the trip purpose (chosen on the previous screen) and the stay
+  /// length; skipping saves the purpose only.
+  Future<void> _save({required bool withDuration}) async {
+    if (_busy) return;
+    if (withDuration) widget.data.stayDuration = _selected;
+    setState(() => _busy = true);
+    final session = Session.of(context);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final ref = await Reference.load(session.api);
+      await ProfileApi(session.api).putTripIntent(
+        purpose: ref.code('purposes', widget.data.travelPurpose),
+        stayDuration: withDuration ? ref.code('stayDurations', _selected) : null,
+      );
+      navigator.push(MaterialPageRoute(builder: (_) => TravellerPassportScreen(data: widget.data)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  void _onSkip() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TravellerPassportScreen(data: widget.data),
-      ),
-    );
-  }
+  void _onContinue() => _save(withDuration: true);
+
+  void _onSkip() => _save(withDuration: false);
 
   @override
   Widget build(BuildContext context) {

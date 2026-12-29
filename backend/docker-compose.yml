@@ -1,0 +1,95 @@
+# Local development stack.
+#   docker compose up --build          start everything
+#   make seed                          load Visakhapatnam catalog data
+#   curl localhost:8080/v1/ready       check the API can reach the database
+#
+# Photos go to SeaweedFS, a local S3-compatible store. The API creates the
+# bucket on startup. From the Android emulator, set S3_PUBLIC_ENDPOINT to
+# http://10.0.2.2:8333 in .env so upload links work inside the emulator.
+name: travelbuddy
+
+services:
+  postgres:
+    build: ./docker/postgres
+    environment:
+      POSTGRES_USER: travelbuddy
+      POSTGRES_PASSWORD: travelbuddy   # local only
+      POSTGRES_DB: travelbuddy
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql   # PostgreSQL 18 images use this path
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U travelbuddy -d travelbuddy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  seaweedfs:
+    # S3-compatible object storage for local development (MinIO's open-source
+    # edition is no longer maintained). Pin a version
+    # (chrislusf/seaweedfs:<version>) once you have one that works for you.
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data -ip.bind=0.0.0.0
+    ports: ["8333:8333"]
+    volumes:
+      - s3data:/data
+
+  migrate:
+    build: ./api
+    entrypoint: ["/usr/local/bin/migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://travelbuddy:travelbuddy@postgres:5432/travelbuddy?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://travelbuddy:travelbuddy@postgres:5432/travelbuddy?sslmode=disable
+      AI_SERVICE_URL: http://ai:8090
+      # The tools the AI service calls back into: reachable from the ai
+      # container only (no published port).
+      INTERNAL_HTTP_ADDR: 0.0.0.0:8081
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-local-internal-token-change-me-0123456789}
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:-travelbuddy-media}
+      KYC_S3_BUCKET: ${KYC_S3_BUCKET:-travelbuddy-kyc}
+      VALKEY_URL: redis://valkey:6379
+      S3_FORCE_PATH_STYLE: "true"
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-local}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
+    ports: ["8080:8080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+      seaweedfs: { condition: service_started }
+
+  ai:
+    build: ./ai
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: local
+      CORE_API_URL: http://api:8081
+      INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-local-internal-token-change-me-0123456789}
+      LLM_PROVIDER: ${LLM_PROVIDER:-scripted}
+      EMBED_PROVIDER: ${EMBED_PROVIDER:-hash}
+    ports: ["8090:8090"]
+
+volumes:
+  pgdata:
+  s3data:

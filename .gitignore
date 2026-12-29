@@ -43,3 +43,18 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Secrets and local-only files: never commit these
+/android/key.properties
+*.jks
+*.keystore
+/android/local.properties
+backend/.env
+backend/deploy/.env
+backend/deploy/s3.json
+backend/deploy/admin-dist/
+backend/deploy/backups/
+backend/**/node_modules/
+backend/**/dist/
+*.tgz
+/test-run/
