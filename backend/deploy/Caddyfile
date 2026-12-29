@@ -20,7 +20,10 @@
 (adminpage) {
 	header {
 		X-Frame-Options "DENY"
-		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		# Scripts only from the site itself. The panel's map loads tiles and
+		# fonts from other https hosts and runs its worker from a blob.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		Cross-Origin-Resource-Policy "same-origin"
 		Cross-Origin-Opener-Policy "same-origin"
 	}
 }

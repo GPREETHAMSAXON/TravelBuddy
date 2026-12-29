@@ -40,7 +40,21 @@ function ip() {
   return `10.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
 }
 
-export default function () {
+// Once before the test: the first active city, for the city-scoped endpoints.
+export function setup() {
+  const r = http.get(`${BASE}/v1/cities`, { headers: { 'X-Forwarded-For': '10.255.255.1' } });
+  const items = (r.status === 200 && r.json('items')) || [];
+  const city = items.length ? items[0].slug : '';
+  if (!city) console.warn('No active city: places and search are skipped.');
+  return { city };
+}
+
+function day(offset) {
+  const d = new Date(Date.now() + offset * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+export default function (data) {
   const params = (name) => ({ headers: { 'X-Forwarded-For': ip(), 'Accept-Language': 'en' }, tags: { name } });
   const ok = (r) => r.status === 200;
 
@@ -56,11 +70,13 @@ export default function () {
   sleep(1 + Math.random() * 2);
 
   group('explore', () => {
-    const cities = http.get(`${BASE}/v1/cities`, params('cities'));
-    check(cities, { cities: ok });
-    check(http.get(`${BASE}/v1/places?limit=20`, params('places')), { places: (r) => r.status === 200 || r.status === 400 });
-    check(http.get(`${BASE}/v1/partners/hotels`, params('hotels')), { hotels: (r) => r.status < 500 });
-    check(http.get(`${BASE}/v1/search?q=beach`, params('search')), { search: (r) => r.status < 500 });
+    check(http.get(`${BASE}/v1/cities`, params('cities')), { cities: ok });
+    if (data.city) {
+      const c = encodeURIComponent(data.city);
+      check(http.get(`${BASE}/v1/places?city=${c}&limit=20`, params('places')), { places: ok });
+      check(http.get(`${BASE}/v1/search?city=${c}&q=beach`, params('search')), { search: ok });
+      check(http.get(`${BASE}/v1/partners/hotels?city=${c}&checkIn=${day(7)}&checkOut=${day(9)}`, params('hotels')), { hotels: ok });
+    }
   });
   sleep(2 + Math.random() * 3);
 }
