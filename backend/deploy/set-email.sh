@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Turns on email (sign-up codes, password resets, receipts) through Gmail or
+# any SMTP service, sends a test email, then restarts the API.
+#
+# Gmail: turn on 2-Step Verification for the account, then create an app
+# password at https://myaccount.google.com/apppasswords (16 letters).
+# Gmail sends about 500 emails a day, enough for testing and a small launch.
+#
+# Run on the server:  cd ~/travelbuddy/backend/deploy && ./set-email.sh
+# You type the password here; it is not shown, logged or sent anywhere else.
+set -euo pipefail
+cd "$(dirname "$0")"
+. ./lib.sh
+[ -f .env ] || die "No .env here. Run setup.sh first."
+
+say "Email account"
+read -r -p "Send from (e.g. travelbuddy.app@gmail.com): " from
+[[ "$from" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "That is not an email address."
+host=smtp.gmail.com
+if [[ "$from" != *@gmail.com && "$from" != *@googlemail.com ]]; then
+  read -r -p "SMTP server [smtp.gmail.com]: " h
+  host="${h:-smtp.gmail.com}"
+fi
+read -r -p "SMTP user name [$from]: " user
+user="${user:-$from}"
+read -r -s -p "App password (hidden): " pass; echo
+pass="${pass// /}" # Google shows it in groups of four
+[ -n "$pass" ] || die "The password is empty."
+
+say "Sending a test email to $from"
+# Port 587 with STARTTLS (AWS blocks port 25).
+if ! TB_FROM="$from" TB_USER="$user" TB_PASS="$pass" TB_HOST="$host" \
+  sudo -E docker run --rm -e TB_FROM -e TB_USER -e TB_PASS -e TB_HOST python:3.13-alpine python -c '
+import os, smtplib, ssl
+from email.message import EmailMessage
+m = EmailMessage()
+m["From"] = "TravelBuddy <%s>" % os.environ["TB_FROM"]
+m["To"] = os.environ["TB_FROM"]
+m["Subject"] = "TravelBuddy email works"
+m.set_content("Sign-up codes and password resets will now be sent from this address.")
+with smtplib.SMTP(os.environ["TB_HOST"], 587, timeout=20) as s:
+    s.starttls(context=ssl.create_default_context())
+    s.login(os.environ["TB_USER"], os.environ["TB_PASS"])
+    s.send_message(m)
+'; then
+  die "Could not send. Check the address and app password (not your normal password), then run this again."
+fi
+echo "  Sent. Check the inbox of $from."
+
+setval EMAIL_PROVIDER smtp
+setval SMTP_HOST "$host"
+setval SMTP_PORT 587
+setval SMTP_USERNAME "$user"
+setval SMTP_PASSWORD "$pass"
+setval EMAIL_FROM "TravelBuddy <$from>"
+chmod 600 .env
+unset pass
+
+say "Restarting the API"
+sudo docker compose -f docker-compose.prod.yml up -d api
+sleep 5
+if curl -fsS "https://$(getval API_HOST)/v1/health" >/dev/null; then
+  say "Done. Email codes now go to people's inboxes (from $from)."
+else
+  die "The API did not come back. See: sudo docker compose -f docker-compose.prod.yml logs --tail 50 api"
+fi

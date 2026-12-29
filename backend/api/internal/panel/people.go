@@ -25,6 +25,7 @@ func notYet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) registerPeople(h func(method, path string, f http.HandlerFunc)) {
+	m.registerPeopleActions(h)
 	h(http.MethodGet, "/stats", m.stats)
 	h(http.MethodGet, "/dashboard", m.dashboard)
 	h(http.MethodGet, "/travel-plans", m.emptyPage)
@@ -37,30 +38,19 @@ func (m *Module) registerPeople(h func(method, path string, f http.HandlerFunc))
 		writeJSON(w, http.StatusOK, map[string]any{"synced": 0, "created": 0, "updated": 0})
 	})
 	h(http.MethodGet, "/app-users/unassigned", m.emptyPage)
-	h(http.MethodPost, "/app-users/{id}/role", notYet)
 
 	h(http.MethodGet, "/travellers", m.listTravellers)
 	h(http.MethodGet, "/travellers/{id}", m.getTraveller)
-	h(http.MethodPatch, "/travellers/{id}", notYet)
-	h(http.MethodPost, "/travellers/{id}/status", notYet)
-	h(http.MethodDelete, "/travellers/{id}", notYet)
 
 	h(http.MethodGet, "/buddies", m.listBuddies)
-	h(http.MethodPost, "/buddies", notYet)
 	h(http.MethodGet, "/buddies/{id}", m.getBuddy)
-	h(http.MethodPatch, "/buddies/{id}", notYet)
-	h(http.MethodPost, "/buddies/{id}/status", notYet)
 	h(http.MethodPost, "/buddies/{id}/verification", m.verifyBuddy)
-	h(http.MethodDelete, "/buddies/{id}", notYet)
 
 	h(http.MethodGet, "/requests", m.listRequests)
-	h(http.MethodPost, "/requests", notYet)
 	h(http.MethodGet, "/requests/{id}", m.getRequest)
-	h(http.MethodPost, "/requests/{id}/status", notYet)
 
 	h(http.MethodGet, "/sos", m.listSos)
 	h(http.MethodGet, "/sos/{id}", m.getSos)
-	h(http.MethodPost, "/sos/{id}/status", notYet)
 }
 
 func (m *Module) emptyPage(w http.ResponseWriter, r *http.Request) {

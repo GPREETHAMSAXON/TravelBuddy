@@ -35,6 +35,7 @@ type Module struct {
 	store      Storage
 	publicBase string // URL of the content bucket; objects are <publicBase>/<path>
 	engage     Engager
+	ops        Ops
 	kyc        KYC
 }
 

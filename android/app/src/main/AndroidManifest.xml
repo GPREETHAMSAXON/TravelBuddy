@@ -107,6 +107,11 @@
             <action android:name="android.intent.action.SENDTO"/>
             <data android:scheme="smsto"/>
         </intent>
+        <!-- SOS: one SMS with the live link to every emergency contact. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
+        </intent>
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService"/>
         </intent>

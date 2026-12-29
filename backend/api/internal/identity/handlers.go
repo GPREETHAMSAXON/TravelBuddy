@@ -545,3 +545,6 @@ func (m *Module) deleteDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// MetaOf is meta for callers in other modules (the admin panel).
+func MetaOf(r *http.Request) Meta { return meta(r) }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/api_error.dart';
 import '../../api/profile_api.dart';
@@ -235,12 +236,14 @@ class _SosScreenState extends State<SosScreen> with SingleTickerProviderStateMix
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(a.channel == 'sms' ? Icons.sms_outlined : Icons.notifications_active_outlined),
                   title: Text(a.name.isEmpty ? a.phone : a.name),
+                  subtitle: Text(a.channel == 'sms' ? 'SMS' : 'App notification', style: AppTheme.sans(fontSize: 11.5, color: AppTheme.slateText)),
                   trailing: Text(
-                    switch (a.status) { 'sent' => 'Sent', 'failed' => 'Failed', _ => 'Sending…' },
+                    switch (a.status) { 'sent' => 'Sent', 'failed' => a.channel == 'sms' ? 'Not sent' : 'Failed', _ => 'Sending…' },
                     style: AppTheme.sans(fontWeight: FontWeight.w700, color: a.status == 'failed' ? AppTheme.primaryRed : AppTheme.successGreen),
                   ),
                 ),
               if (inc.alerts.isEmpty) Text('No emergency contacts to alert. Call ${inc.emergencyNumber} if you need help now.', style: AppTheme.sans()),
+              if (inc.trackingUrl.isNotEmpty && inc.alerts.isNotEmpty) _TextContacts(incident: inc),
               const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: AppTheme.successGreen, minimumSize: const Size.fromHeight(52)),
@@ -285,6 +288,84 @@ class _SosScreenState extends State<SosScreen> with SingleTickerProviderStateMix
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Lets the user text their live link to their contacts from their own
+/// phone: one SMS to all of them, or WhatsApp to each. Shown during every
+/// SOS, and first in line when our SMS could not be sent.
+class _TextContacts extends StatelessWidget {
+  const _TextContacts({required this.incident});
+
+  final SosIncident incident;
+
+  String get _message => 'SOS: I need help. My live location: ${incident.trackingUrl} (sent from TravelBuddy)';
+
+  List<({String name, String phone})> get _contacts {
+    final seen = <String>{};
+    return [
+      for (final a in incident.alerts.where((a) => a.kind == 'sos'))
+        if (a.phone.isNotEmpty && seen.add(a.phone)) (name: a.name.isEmpty ? a.phone : a.name, phone: a.phone),
+    ];
+  }
+
+  Future<void> _open(BuildContext context, Uri uri) async {
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      Clipboard.setData(ClipboardData(text: _message));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the app. The message is copied: paste it to your contacts.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final contacts = _contacts;
+    if (contacts.isEmpty) return const SizedBox.shrink();
+    final notSent = incident.alerts.any((a) => a.kind == 'sos' && a.channel == 'sms' && a.status == 'failed');
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: notSent ? const Color(0xFFFFF1EE) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: notSent ? const Color(0xFFFFB4A8) : AppTheme.softBorder),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(notSent ? 'Text your contacts yourself' : 'Also text your contacts',
+            style: AppTheme.sans(fontSize: 14.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          notSent
+              ? 'Our SMS could not be sent. Send your live link from your phone now.'
+              : 'Send your live link from your own phone too, in case our SMS is slow.',
+          style: AppTheme.sans(fontSize: 12.5, color: AppTheme.slateText),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryRed, minimumSize: const Size.fromHeight(46)),
+          onPressed: () => _open(
+            context,
+            Uri(scheme: 'sms', path: contacts.map((c) => c.phone).join(','), queryParameters: {'body': _message}),
+          ),
+          icon: const Icon(Icons.sms_rounded),
+          label: Text(contacts.length == 1 ? 'SMS ${contacts.first.name}' : 'SMS all ${contacts.length} contacts'),
+        ),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final c in contacts)
+            OutlinedButton.icon(
+              onPressed: () => _open(
+                context,
+                Uri.https('wa.me', '/${c.phone.replaceAll(RegExp(r'[^0-9]'), '')}', {'text': _message}),
+              ),
+              icon: const Icon(Icons.chat_rounded, size: 18, color: Color(0xFF25D366)),
+              label: Text('WhatsApp ${c.name}'),
+            ),
+        ]),
+      ]),
     );
   }
 }

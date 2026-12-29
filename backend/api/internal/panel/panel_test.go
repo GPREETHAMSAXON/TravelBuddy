@@ -109,3 +109,21 @@ func TestVerificationMessages(t *testing.T) {
 		t.Errorf("sentence: %q", got)
 	}
 }
+
+func TestPeopleActionHelpers(t *testing.T) {
+	if got := pgTextArray([]string{"Telugu", `a "b"`, `c\d`}); got != `{"Telugu","a \"b\"","c\\d"}` {
+		t.Fatalf("pgTextArray = %s", got)
+	}
+	if _, msg := birthDate("2015-01-01"); msg == "" {
+		t.Fatal("a child's birth date was accepted")
+	}
+	if d, msg := birthDate("1998-04-21"); msg != "" || d != "1998-04-21" {
+		t.Fatalf("birthDate = %v %q", d, msg)
+	}
+	if d, msg := birthDate(""); msg != "" || d != nil {
+		t.Fatal("empty birth date should clear it")
+	}
+	if itoa(7) != "7" || itoa(12) != "12" {
+		t.Fatal("itoa")
+	}
+}

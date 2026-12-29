@@ -118,7 +118,7 @@ func (s *Service) sendOne(ctx context.Context, id string) (bool, error) {
 		_, err = tx.ExecContext(ctx, `
 			UPDATE safety.alerts SET status = 'sent', attempts = $2, sent_at = $3, last_error = NULL WHERE id = $1::uuid`,
 			id, a.attempts, s.now())
-	case a.attempts >= MaxAttempts:
+	case errors.Is(err, ErrNoSMSProvider) || a.attempts >= MaxAttempts:
 		s.log.Error("SOS alert failed for good", "incident", a.incident, "channel", a.channel, "error", err)
 		metrics.Count("SOSAlertFailed", 1, "Channel", a.channel)
 		_, err = tx.ExecContext(ctx, `
@@ -210,8 +210,13 @@ func (s *Service) PurgePings(ctx context.Context) (int64, error) {
 // LogSMS writes alerts to the log instead of sending them (local only).
 type LogSMS struct{ Log *slog.Logger }
 
+// ErrNoSMSProvider means no SMS service is set up, so the text was only
+// logged. The alert is marked failed at once (no retries), so the app tells
+// the user to text their contacts themselves instead of showing "Sent".
+var ErrNoSMSProvider = errors.New("SMS is not set up on this server")
+
 // SendAlert implements SMS.
 func (l LogSMS) SendAlert(_ context.Context, to string, m Message) error {
 	l.Log.Warn("DEV SOS SMS (not delivered)", "to", to, "message", m.Text())
-	return nil
+	return ErrNoSMSProvider
 }

@@ -410,6 +410,7 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 	panelModule := panel.NewModule(pool, verifier, contentStore, contentBase)
 	panelModule.UseEngage(notices)
 	panelModule.UseKYC(panelKYC{kyc})
+	panelModule.UseOps(panelOps{ids: svc, trips: engine, safety: sos})
 
 	partners, err := Partners(cfg, pool, places, tools, log)
 	if err != nil {
@@ -774,4 +775,50 @@ func (k panelKYC) Decide(ctx context.Context, adminID, caseID string, approve bo
 
 func (k panelKYC) Revoke(ctx context.Context, adminID, userID, reason string) error {
 	return k.s.RevokeBadge(ctx, adminID, userID, verification.BadgeVerifiedBuddy, reason)
+}
+
+// panelOps lets the admin panel's people actions use the same services as
+// the backend console, so suspensions, trip changes and SOS handling keep
+// their rules, refunds, notifications and audit trail.
+type panelOps struct {
+	ids    *identity.Service
+	trips  *booking.Engine
+	safety *safety.Service
+}
+
+func (o panelOps) SetSuspended(ctx context.Context, r *http.Request, adminID, userID string, suspend bool, reason string) error {
+	_, err := o.ids.SetSuspended(ctx, adminID, userID, suspend, reason, identity.MetaOf(r))
+	return err
+}
+
+func (o panelOps) DeleteAccount(ctx context.Context, r *http.Request, adminID, userID, reason string) error {
+	return o.ids.AdminDeleteAccount(ctx, adminID, userID, reason, identity.MetaOf(r))
+}
+
+func (o panelOps) AcceptTrip(ctx context.Context, adminID, id, note string) error {
+	buddy, err := o.trips.BuddyOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	return o.trips.Accept(ctx, buddy, id, note)
+}
+
+func (o panelOps) DeclineTrip(ctx context.Context, adminID, id, note string) error {
+	return o.trips.AdminDecline(ctx, adminID, id, note)
+}
+
+func (o panelOps) CancelTrip(ctx context.Context, adminID, id, note string) error {
+	return o.trips.AdminCancel(ctx, adminID, id, note)
+}
+
+func (o panelOps) CompleteTrip(ctx context.Context, adminID, id, note string) error {
+	return o.trips.AdminComplete(ctx, adminID, id)
+}
+
+func (o panelOps) AcknowledgeSOS(ctx context.Context, adminID, id string) error {
+	return o.safety.Acknowledge(ctx, adminID, id)
+}
+
+func (o panelOps) ResolveSOS(ctx context.Context, adminID, id, note string) error {
+	return o.safety.OpsResolve(ctx, adminID, id, "handled", note)
 }

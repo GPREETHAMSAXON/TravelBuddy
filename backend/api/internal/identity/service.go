@@ -55,6 +55,11 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Detail }
 
+// HTTPProblem implements httpx.ClientError.
+func (e *Error) HTTPProblem() (int, string, string, string) {
+	return e.Status, e.Code, e.Detail, e.Field
+}
+
 func invalid(field, msg string) *Error {
 	return &Error{Status: 422, Code: "validation-failed", Field: field, Detail: field + " " + msg}
 }
@@ -969,6 +974,61 @@ func (s *Service) DeleteAccount(ctx context.Context, userID, password string, m 
 			}
 		}
 		return s.store.audit(ctx, tx, userID, "user.deleted", userID, m, nil)
+	})
+	if err != nil {
+		return err
+	}
+	for _, erase := range s.eraseLater {
+		if err := erase(context.WithoutCancel(ctx), userID); err != nil {
+			s.log.Error("account deleted, but clean-up failed", "user_id", userID, "error", err)
+		}
+	}
+	return nil
+}
+
+// AdminDeleteAccount deletes an account for support (a user's written
+// request, or a fake account), with the same erasure as the user deleting
+// it themselves. It refuses accounts with trips still open, which must be
+// cancelled or finished first, and other admins.
+func (s *Service) AdminDeleteAccount(ctx context.Context, adminID, userID, reason string, m Meta) error {
+	reason = strings.TrimSpace(reason)
+	if n := utf8.RuneCountInString(reason); n < 10 || n > 1000 {
+		return errReasonRequired
+	}
+	if adminID == userID {
+		return &Error{Status: 409, Code: "cannot-delete-self", Detail: "you cannot delete your own account here"}
+	}
+	var admin bool
+	var status string
+	var open int
+	err := s.pool.QueryRowContext(ctx, `
+		SELECT u.status, 'admin' = ANY(u.roles),
+		       (SELECT count(*) FROM booking.bookings b
+		        WHERE (b.traveller_id = u.id OR b.buddy_id = u.id)
+		          AND b.status IN ('requested', 'accepted', 'confirmed', 'in_progress', 'disputed'))
+		FROM identity.users u WHERE u.id = $1::uuid`, userID).Scan(&status, &admin, &open)
+	if errors.Is(err, sql.ErrNoRows) || status == "deleted" {
+		return errUserNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if admin {
+		return &Error{Status: 409, Code: "cannot-delete-admin", Detail: "remove the admin role first (admin revoke-admin on the server)"}
+	}
+	if open > 0 {
+		return &Error{Status: 409, Code: "open-trips", Detail: fmt.Sprintf("this person has %d trip(s) still open; cancel or finish them first", open)}
+	}
+	err = db.InTx(ctx, s.pool, func(tx *sql.Tx) error {
+		if err := s.store.anonymize(ctx, tx, userID); err != nil {
+			return err
+		}
+		for _, erase := range s.eraseInTx {
+			if err := erase(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
+		return s.store.audit(ctx, tx, adminID, "user.deleted_by_admin", userID, m, map[string]any{"reason": reason})
 	})
 	if err != nil {
 		return err
