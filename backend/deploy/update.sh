@@ -49,5 +49,10 @@ ensure_buckets
 sudo docker image prune -f >/dev/null
 "${C[@]}" ps
 API_HOST="$(getval API_HOST)"
-curl -fsS "https://$API_HOST/v1/ready" && echo "  <- API ready"
-echo "Admin panel: https://$(getval PANEL_HOST)"
+ready=""
+for _ in $(seq 1 12); do              # the API may still be starting
+  curl -fsS --max-time 10 "https://$API_HOST/v1/ready" && { ready=1; echo "  <- API ready"; break; }
+  sleep 5
+done
+[ -n "$ready" ] || die "The API at https://$API_HOST is not ready. See: ${C[*]} logs --tail 80 api"
+check_sites

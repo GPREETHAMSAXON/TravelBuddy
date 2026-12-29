@@ -103,3 +103,45 @@ ensure_buckets() {
     done
   done
 }
+
+# page_ok URL: the page answers 200 and is the built app (has its root div),
+# not an empty folder or an error page.
+page_ok() {
+  local body
+  body="$(curl -fsS --max-time 15 "$1" 2>/dev/null)" || return 1
+  [[ "$body" == *'<div id="root"'* ]]
+}
+
+# check_sites: loads the admin panel and the backend console after a deploy.
+# If either is missing, restarts Caddy once (it may hold an old folder) and
+# looks again; still missing stops the deploy with an error.
+check_sites() {
+  local hosts=("$(getval PANEL_HOST)" "$(getval ADMIN_HOST)") names=("Admin panel" "Backend console")
+  local failed=() i
+  say "Checking the admin panel and console load"
+  for i in 0 1; do
+    [ -n "${hosts[$i]}" ] || continue
+    page_ok "https://${hosts[$i]}/" || failed+=("$i")
+  done
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "  Not loading yet; restarting Caddy and trying again"
+    sudo docker compose -f docker-compose.prod.yml restart caddy >/dev/null
+    sleep 5
+    local still=()
+    for i in "${failed[@]}"; do
+      local ok=""
+      for _ in 1 2 3 4 5 6; do page_ok "https://${hosts[$i]}/" && { ok=1; break; }; sleep 5; done
+      [ -n "$ok" ] || still+=("$i")
+    done
+    if [ ${#still[@]} -gt 0 ]; then
+      for i in "${still[@]}"; do
+        printf '\n\033[1;31m  BROKEN: %s https://%s/ does not load.\033[0m\n' "${names[$i]}" "${hosts[$i]}" >&2
+      done
+      echo "  Look at: ls -la panel-dist admin-dist; sudo docker compose -f docker-compose.prod.yml logs --tail 50 caddy" >&2
+      die "The deploy finished but a website is down (see above)."
+    fi
+  fi
+  for i in 0 1; do
+    [ -n "${hosts[$i]}" ] && echo "  OK  ${names[$i]}: https://${hosts[$i]}"
+  done
+}
