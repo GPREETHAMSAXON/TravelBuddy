@@ -14,8 +14,13 @@ cd "$(dirname "$0")"
 [ -f .env ] || die "No .env here. Run setup.sh first."
 
 say "Email account"
-read -r -p "Send from (e.g. travelbuddy.app@gmail.com): " from
-[[ "$from" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "That is not an email address."
+echo "Type the Gmail address the codes are sent from (the one you made the app password for)."
+while :; do
+  read -r -p "Send from: " from
+  from="${from// /}"
+  [[ "$from" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] && break
+  echo "  Type a full address, like yourname@gmail.com"
+done
 host=smtp.gmail.com
 if [[ "$from" != *@gmail.com && "$from" != *@googlemail.com ]]; then
   read -r -p "SMTP server [smtp.gmail.com]: " h
@@ -23,7 +28,8 @@ if [[ "$from" != *@gmail.com && "$from" != *@googlemail.com ]]; then
 fi
 read -r -p "SMTP user name [$from]: " user
 user="${user:-$from}"
-read -r -s -p "App password (hidden): " pass; echo
+echo "App password: the 16 letters Google showed you (typing stays hidden; paste with right-click)."
+read -r -s -p "App password: " pass; echo
 pass="${pass// /}" # Google shows it in groups of four
 [ -n "$pass" ] || die "The password is empty."
 
