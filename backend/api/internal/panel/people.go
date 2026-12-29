@@ -50,7 +50,7 @@ func (m *Module) registerPeople(h func(method, path string, f http.HandlerFunc))
 	h(http.MethodGet, "/buddies/{id}", m.getBuddy)
 	h(http.MethodPatch, "/buddies/{id}", notYet)
 	h(http.MethodPost, "/buddies/{id}/status", notYet)
-	h(http.MethodPost, "/buddies/{id}/verification", notYet)
+	h(http.MethodPost, "/buddies/{id}/verification", m.verifyBuddy)
 	h(http.MethodDelete, "/buddies/{id}", notYet)
 
 	h(http.MethodGet, "/requests", m.listRequests)

@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"travelbuddy/api/internal/platform/httpx"
 	"travelbuddy/api/internal/platform/logging"
 )
 
@@ -97,7 +98,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // fail writes err in the panel's error shape.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var e *apiError
-	if !errors.As(err, &e) {
+	var ce httpx.ClientError
+	if !errors.As(err, &e) && errors.As(err, &ce) {
+		// An error from another module (KYC review, for example).
+		status, code, detail, field := ce.HTTPProblem()
+		e = errf(status, strings.ReplaceAll(code, "-", "_"), sentence(detail))
+		if field != "" {
+			e.Fields = map[string]string{field: e.Message}
+		}
+	}
+	if e == nil {
 		if d := dbError(err); d != nil {
 			e = d
 		} else {
@@ -110,6 +120,19 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		body["fields"] = e.Fields
 	}
 	writeJSON(w, e.Status, map[string]any{"error": body})
+}
+
+// sentence starts a message with a capital letter and ends it with a stop.
+func sentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return s
+	}
+	s = strings.ToUpper(s[:1]) + s[1:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 // readJSON decodes an object body. Numbers stay json.Number.

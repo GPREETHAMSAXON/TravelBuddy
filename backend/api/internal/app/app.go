@@ -409,6 +409,7 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 
 	panelModule := panel.NewModule(pool, verifier, contentStore, contentBase)
 	panelModule.UseEngage(notices)
+	panelModule.UseKYC(panelKYC{kyc})
 
 	partners, err := Partners(cfg, pool, places, tools, log)
 	if err != nil {
@@ -756,4 +757,21 @@ func runIndexer(ctx context.Context, ix *assistant.Indexer, log *slog.Logger) {
 		}
 		wait = time.Hour
 	}
+}
+
+// panelKYC lets the admin panel's Approve and Reject buttons use the KYC
+// review, the same as the backend console.
+type panelKYC struct{ s *verification.Service }
+
+func (k panelKYC) Decide(ctx context.Context, adminID, caseID string, approve bool, reason string) error {
+	d := verification.DecisionReject
+	if approve {
+		d = verification.DecisionApprove
+	}
+	_, err := k.s.Decide(ctx, adminID, caseID, d, reason)
+	return err
+}
+
+func (k panelKYC) Revoke(ctx context.Context, adminID, userID, reason string) error {
+	return k.s.RevokeBadge(ctx, adminID, userID, verification.BadgeVerifiedBuddy, reason)
 }

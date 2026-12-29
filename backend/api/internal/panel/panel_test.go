@@ -94,3 +94,18 @@ func TestLikePattern(t *testing.T) {
 		t.Errorf("likePattern = %q", got)
 	}
 }
+
+func TestVerificationMessages(t *testing.T) {
+	if got := noDocument("Ram", ""); !strings.Contains(got, "hasn't sent an ID document") {
+		t.Errorf("no case: %q", got)
+	}
+	if got := noDocument("Ram", "resubmission_required"); !strings.Contains(got, "turned down") {
+		t.Errorf("resubmission: %q", got)
+	}
+	if got := noDocument("Ram", "processing"); !strings.Contains(got, "(processing)") {
+		t.Errorf("processing: %q", got)
+	}
+	if got := sentence("only cases in manual review can be decided"); got != "Only cases in manual review can be decided." {
+		t.Errorf("sentence: %q", got)
+	}
+}
