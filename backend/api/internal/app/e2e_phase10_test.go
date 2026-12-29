@@ -127,6 +127,13 @@ func TestCitiesAsConfiguration(t *testing.T) {
 	}
 	drop()
 	t.Cleanup(drop) // other tests count the cities
+	// The pack below uses these categories; the catalog seed adds them, but it
+	// runs after the tests.
+	if _, err := e.pool.Exec(`INSERT INTO catalog.categories (slug, name, icon, sort_order) VALUES
+		('heritage', 'Heritage', 'account_balance', 40), ('nature', 'Nature', 'eco', 60), ('hills', 'Hills', 'terrain', 20)
+		ON CONFLICT (slug) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
 
 	e.must(403, "GET", "/v1/admin/cities", trav, nil)
 	e.must(422, "POST", "/v1/admin/cities", admin, map[string]any{"slug": "newtown", "name": "Newtown", "state": "Test",
