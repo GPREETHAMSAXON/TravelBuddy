@@ -23,7 +23,8 @@ read -rsp "Supabase anon key (hidden): " SUPABASE_ANON_KEY; echo
 BUCKET="$(getval CONTENT_S3_BUCKET)"
 BASE="https://$(getval MEDIA_HOST)/$BUCKET"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+# The containers write as root, so the clean-up needs sudo.
+trap 'sudo rm -rf "$WORK"' EXIT
 
 say "Reading from Supabase"
 sudo docker run --rm -v "$PWD":/deploy:ro -v "$WORK":/out \
