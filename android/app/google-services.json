@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "157123273414",
+    "project_id": "travelbuddy-80059",
+    "storage_bucket": "travelbuddy-80059.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:157123273414:android:bccec62ea746d2af346dc7",
+        "android_client_info": {
+          "package_name": "com.example.travelbuddy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZ2yNmXEwc1tYcQMJqdLncRIP5-4bNYCU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
