@@ -35,8 +35,12 @@ pass="${pass// /}" # Google shows it in groups of four
 
 say "Sending a test email to $from"
 # Port 587 with STARTTLS (AWS blocks port 25).
-if ! TB_FROM="$from" TB_USER="$user" TB_PASS="$pass" TB_HOST="$host" \
-  sudo -E docker run --rm -e TB_FROM -e TB_USER -e TB_PASS -e TB_HOST python:3.13-alpine python -c '
+# The settings go to the container in a private file: this sudo drops the
+# environment (-E is not supported), and arguments would show in ps.
+envf="$(mktemp)"; chmod 600 "$envf"
+trap 'rm -f "$envf"' EXIT
+printf 'TB_FROM=%s\nTB_USER=%s\nTB_PASS=%s\nTB_HOST=%s\n' "$from" "$user" "$pass" "$host" > "$envf"
+if ! sudo docker run --rm --env-file "$envf" python:3.13-alpine python -c '
 import os, smtplib, ssl
 from email.message import EmailMessage
 m = EmailMessage()
