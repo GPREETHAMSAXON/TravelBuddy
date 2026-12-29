@@ -2,6 +2,9 @@ module travelbuddy/api
 
 go 1.26.0
 
+// Newest patch release: security fixes in net/http (govulncheck).
+toolchain go1.26.12
+
 // Dependencies (pgx, goose) are resolved by `go mod tidy`, which also writes
 // a checksum-verified go.sum. Commit both files.
 

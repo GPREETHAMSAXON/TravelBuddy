@@ -55,6 +55,7 @@ CREATE UNIQUE INDEX destinations_place_key
     ON content.destinations (lower(name), lower(city), lower(state), lower(country));
 CREATE INDEX destinations_filter_idx  ON content.destinations (is_active, category);
 CREATE INDEX destinations_created_idx ON content.destinations (created_at DESC);
+CREATE INDEX destinations_category_idx ON content.destinations (category);
 CREATE TRIGGER destinations_updated_at BEFORE UPDATE ON content.destinations
     FOR EACH ROW EXECUTE FUNCTION platform.set_updated_at();
 
@@ -155,6 +156,7 @@ CREATE TABLE content.app_media_items (
 CREATE INDEX app_media_items_placement_order_idx
     ON content.app_media_items (placement, sort_order, created_at DESC);
 CREATE INDEX app_media_items_storage_path_idx ON content.app_media_items (storage_path);
+CREATE INDEX app_media_items_created_by_idx ON content.app_media_items (created_by);
 CREATE TRIGGER app_media_items_updated_at BEFORE UPDATE ON content.app_media_items
     FOR EACH ROW EXECUTE FUNCTION platform.set_updated_at();
 

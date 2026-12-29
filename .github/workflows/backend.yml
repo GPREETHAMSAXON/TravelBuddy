@@ -75,9 +75,12 @@ jobs:
           go run ./cmd/migrate status
       - name: Start an S3 mock (moto)
         run: |
-          pip install "moto[server]"
-          moto_server -H 127.0.0.1 -p 5555 > /tmp/moto.log 2>&1 &
+          # Its own virtualenv: the runner's system boto3 is too old for moto.
+          python3 -m venv /tmp/moto
+          /tmp/moto/bin/pip install --quiet "moto[server]"
+          /tmp/moto/bin/moto_server -H 127.0.0.1 -p 5555 > /tmp/moto.log 2>&1 &
           for i in $(seq 1 30); do curl -s localhost:5555 >/dev/null && break; sleep 1; done
+          curl -s localhost:5555 >/dev/null || { cat /tmp/moto.log; exit 1; }
       - name: Start Valkey
         run: |
           docker run -d --name valkey -p 6379:6379 valkey/valkey:8-alpine
