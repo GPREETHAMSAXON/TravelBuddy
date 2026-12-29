@@ -46,6 +46,19 @@ if [ -n "$s3_changed" ]; then
   "${C[@]}" restart seaweedfs     # it reads s3.json at start
 fi
 ensure_buckets
+# Caddy keeps the Caddyfile it started with (a pulled file is a new file to
+# Docker), so check the new one and restart Caddy when it changed.
+caddy_sum="$(sha256sum Caddyfile | cut -c1-16)"
+if [ "$(cat .caddyfile.sum 2>/dev/null || true)" != "$caddy_sum" ]; then
+  "${C[@]}" restart caddy >/dev/null
+  sleep 2
+  if "${C[@]}" exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    echo "$caddy_sum" > .caddyfile.sum
+    echo "Caddy restarted with the new Caddyfile."
+  else
+    die "The new Caddyfile has an error: ${C[*]} logs --tail 30 caddy"
+  fi
+fi
 sudo docker image prune -f >/dev/null
 "${C[@]}" ps
 API_HOST="$(getval API_HOST)"

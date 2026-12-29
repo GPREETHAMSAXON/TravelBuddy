@@ -108,10 +108,13 @@ services:
       ADMIN_HOST: ${ADMIN_HOST}
       PANEL_HOST: ${PANEL_HOST:?add PANEL_HOST to .env (./update.sh does it)}
       ACME_EMAIL: ${ACME_EMAIL}
+      # Shown on the privacy policy and terms; defaults to ACME_EMAIL.
+      GRIEVANCE_EMAIL: ${GRIEVANCE_EMAIL:-${ACME_EMAIL}}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./admin-dist:/srv/admin:ro
       - ./panel-dist:/srv/panel:ro
+      - ./legal:/srv/legal:ro
       - caddydata:/data
       - caddyconfig:/config
     depends_on: [api, seaweedfs]

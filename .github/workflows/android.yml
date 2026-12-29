@@ -92,7 +92,12 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           BUILD=${{ github.run_number }}
-          flutter build apk --release \
+          # Privacy policy and terms are served by the server (deploy/legal/).
+          extra=(--dart-define=PRIVACY_URL="$API_BASE_URL/legal/privacy" --dart-define=TERMS_URL="$API_BASE_URL/legal/terms")
+          # Contact addresses: repo variables (Settings > Secrets and variables > Actions > Variables).
+          [ -n "${{ vars.GRIEVANCE_EMAIL }}" ] && extra+=(--dart-define=GRIEVANCE_EMAIL="${{ vars.GRIEVANCE_EMAIL }}")
+          [ -n "${{ vars.SUPPORT_EMAIL }}" ] && extra+=(--dart-define=SUPPORT_EMAIL="${{ vars.SUPPORT_EMAIL }}")
+          flutter build apk --release "${extra[@]}" \
             --build-name="1.0.$BUILD" --build-number="$BUILD" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --dart-define=APP_BUILD="$BUILD" \

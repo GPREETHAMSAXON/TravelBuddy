@@ -1,0 +1,63 @@
+name: Uptime
+
+# Checks the live server every 15 minutes. When something is down it opens
+# an issue titled "Server down" (GitHub emails the repo owner), adds a
+# comment while it stays down, and closes the issue once everything is up.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API: https://api.16-4-172-179.sslip.io
+      PANEL: https://panel.16-4-172-179.sslip.io
+      ADMIN: https://admin.16-4-172-179.sslip.io
+    steps:
+      - name: Check the API, panel and console
+        id: probe
+        run: |
+          fails=""
+          probe() { # name url must-contain
+            for try in 1 2 3; do
+              body="$(curl -fsS --max-time 15 "$2" 2>&1)" && grep -q "$3" <<<"$body" && { echo "OK   $1"; return 0; }
+              sleep 10
+            done
+            echo "DOWN $1 ($2)"; fails="$fails\n- **$1** did not answer at $2"
+          }
+          probe "API ready" "$API/v1/ready" "ok"
+          probe "Reels feed" "$API/v1/content/reels" "{"
+          probe "Admin panel" "$PANEL/" '<div id="root"'
+          probe "Backend console" "$ADMIN/" '<div id="root"'
+          days="$(echo | openssl s_client -connect api.16-4-172-179.sslip.io:443 -servername api.16-4-172-179.sslip.io 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)"
+          left=$(( ( $(date -d "$days" +%s) - $(date +%s) ) / 86400 ))
+          echo "HTTPS certificate: $left days left"
+          [ "$left" -ge 10 ] || fails="$fails\n- **HTTPS certificate** expires in $left days (Caddy renews at 30; check its logs)"
+          printf 'fails<<EOF\n%b\nEOF\n' "$fails" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the "Server down" issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILS: ${{ steps.probe.outputs.fails }}
+        run: |
+          open="$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search 'in:title "Server down"' --json number -q '.[0].number')"
+          now="$(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M IST')"
+          if [ -n "$(echo "$FAILS" | tr -d '[:space:]')" ]; then
+            msg="$(printf 'Checked at %s:\n%s\n\nOn the server: `cd ~/travelbuddy/backend/deploy && sudo docker compose -f docker-compose.prod.yml ps` and `... logs --tail 80 api`.' "$now" "$FAILS")"
+            if [ -n "$open" ]; then gh issue comment "$open" -R "$GITHUB_REPOSITORY" -b "$msg"
+            else gh issue create -R "$GITHUB_REPOSITORY" -t "Server down" -b "$msg"; fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" -c "Everything answered again at $now."
+          fi

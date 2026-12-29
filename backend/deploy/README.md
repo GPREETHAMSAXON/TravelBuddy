@@ -124,6 +124,48 @@ database. Users, bookings, KYC and SOS from the Flutter app on this server
 are managed in this server's console (`admin.<ip>.sslip.io`). Linking the two
 would need a bridge, which is a separate piece of work.
 
+## Launch hardening
+
+Run once (safe to run again):
+
+```bash
+cd ~/travelbuddy/backend/deploy && ./harden.sh
+```
+
+Firewall (22/80/443 only), SSH keys only plus fail2ban, nightly security
+updates, nightly backups with a weekly restore test, nightly deletion of
+old ID-document images, capped logs. Then:
+
+| Script | What it does |
+| --- | --- |
+| `./loadtest.sh [peak]` | k6 load test of the public, read-only API (default 100 users at peak, ~4 min) |
+| `./security-scan.sh` | OWASP ZAP baseline (passive) scan of the API, panel and console; reports in `reports/` |
+| `./restore-test.sh` | Restores the latest backup into a throwaway database and checks it |
+| `./restore.sh FILE` | Restores a backup into the live database (backs up first, asks to confirm) |
+
+GitHub Actions also check the server every 15 minutes (`uptime.yml`, opens
+a "Server down" issue) and scan dependencies and secrets on every push and
+weekly (`security.yml`).
+
+The privacy policy and terms are served at `https://<API_HOST>/legal/privacy`
+and `/legal/terms` from `legal/`, with `GRIEVANCE_EMAIL` from `.env`
+(defaults to `ACME_EMAIL`). Have them reviewed before launch.
+
+### Off-server backups
+
+Backups live on the server's disk, so a lost server loses them. To copy
+each one to Amazon S3 as well:
+
+1. AWS console → S3 → Create bucket (e.g. `travelbuddy-backups-<something>`,
+   region Mumbai, Block all public access on). Under Management, add a
+   lifecycle rule that deletes objects after 30 days.
+2. IAM → Roles → Create role → AWS service, EC2 → no policies → name it
+   `travelbuddy-backup`; then add an inline policy allowing `s3:PutObject`
+   on `arn:aws:s3:::<bucket>/db/*`.
+3. EC2 → the instance → Actions → Security → Modify IAM role → pick it.
+4. On the server: `bash -c '. ./lib.sh; setval BACKUP_S3_BUCKET <bucket>'`
+   (or add `BACKUP_S3_BUCKET=<bucket>` to `.env`), then `./backup.sh`.
+
 ## Going to `APP_ENV=production` later
 
 Production refuses log-only codes, stub KYC and test payments. It needs MSG91

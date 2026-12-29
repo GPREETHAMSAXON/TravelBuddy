@@ -4,17 +4,52 @@
 	email {$ACME_EMAIL}
 }
 
+# Security headers for every site. The API sets its own stricter ones too.
+(secure) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+# The two admin web apps: also never inside another site's frame.
+(adminpage) {
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		Cross-Origin-Opener-Policy "same-origin"
+	}
+}
+
 # The API: REST, WebSockets (live updates) and the assistant's streaming replies.
 {$API_HOST} {
+	import secure
 	encode zstd gzip
-	reverse_proxy api:8080 {
-		flush_interval -1
+	# Privacy policy and terms (deploy/legal/), linked from the app.
+	redir /legal /legal/privacy
+	handle_path /legal/* {
+		root * /srv/legal
+		try_files {path}.html
+		templates
+		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+		header Cache-Control "public, max-age=300"
+		file_server
+	}
+	handle {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
 	}
 }
 
 # Photo and document uploads/downloads. The app only ever gets signed links
 # from the API; Caddy passes the Host header through so signatures match.
 {$MEDIA_HOST} {
+	import secure
 	request_body {
 		max_size 35MB
 	}
@@ -34,6 +69,8 @@
 
 # The backend's own admin console (KYC review, payouts, SOS), as static files.
 {$ADMIN_HOST} {
+	import secure
+	import adminpage
 	encode zstd gzip
 	root * /srv/admin
 	try_files {path} /index.html
@@ -44,6 +81,8 @@
 # The admin panel (content-admin/, his UI): static files, and /v1 passed to
 # the API on the same site, so it needs no CORS.
 {$PANEL_HOST} {
+	import secure
+	import adminpage
 	encode zstd gzip
 	handle /v1/* {
 		request_body {

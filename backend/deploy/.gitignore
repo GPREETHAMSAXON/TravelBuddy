@@ -2,3 +2,5 @@
 s3.json
 admin-dist/
 backups/
+.caddyfile.sum
+reports/

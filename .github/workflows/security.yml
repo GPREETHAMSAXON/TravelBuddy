@@ -1,0 +1,67 @@
+name: Security
+
+# Dependency and secret scans for the whole repo, on every push to main and
+# every Monday (new advisories appear for code that didn't change).
+# The backend workflow also runs govulncheck on the Go code.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    name: Dependencies, Dockerfiles and secrets (Trivy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          # Build-time tools only (linters, the Gradle wrapper); nothing here ships.
+          skip-dirs: content-admin/node_modules,backend/admin/node_modules,build,android/.gradle
+          exit-code: "1"
+          format: table
+
+  web:
+    name: Web apps' shipped packages (npm audit)
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [content-admin, backend/admin]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: npm audit (packages that ship to browsers)
+        run: npm audit --omit=dev --audit-level=high
+
+  ai:
+    name: AI service's packages (pip-audit)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend/ai
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -q pip-audit
+      - name: pip-audit
+        run: |
+          python -c "import tomllib;print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/req.txt
+          pip-audit -r /tmp/req.txt --progress-spinner off
