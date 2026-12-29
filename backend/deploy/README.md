@@ -103,7 +103,7 @@ and no laptop are needed any more.
 | API logs | `sudo docker compose -f docker-compose.prod.yml logs -f api` |
 | Restart | `sudo docker compose -f docker-compose.prod.yml restart api` |
 | Back up now | `./backup.sh` |
-| Ship new code | copy a fresh `backend.tgz`, extract it over the old folder (your `.env` stays), then `./update.sh` |
+| Ship new code | push to GitHub from your PC, then `./update.sh` on the server (pulls `main`, backs up, rebuilds) |
 
 Everything restarts by itself after a reboot.
 
