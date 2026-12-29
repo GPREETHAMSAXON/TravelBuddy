@@ -98,7 +98,9 @@ keyPassword=...
 |---|---|
 | `lib/`, `android/`, `ios/`, ... | the Flutter app |
 | `backend/` | Go API, AI service, admin console, deploy kit (`backend/deploy/`) |
+| `content-admin/` | the content admin panel (React + Supabase): reels, map places, hotels, home sections. From vijaysampath3/TravelBuddy_admin, as a git subtree |
 | `.github/workflows/android.yml` | builds and publishes the APK on every push to `main` |
+| `.github/workflows/upstream-sync.yml` | daily: opens a pull request when either of his repos has new commits |
 
 Remotes: `origin` is this repo. `upstream` is vijaysampath3/TravelBuddy, the
 content app whose reels, Explore map, plan-a-trip screens, fonts and icons
@@ -117,6 +119,20 @@ purpose: if one of them conflicts as "deleted in HEAD", keep it deleted.
 His screens keep their own cart and wishlist; `lib/services/content_bridge.dart`
 repeats those on this app's backend, and booking from them opens this app's
 cart (`lib/screens/traveller_booking_step1_complete.dart` is ours).
+
+## Staying in sync with his repos
+
+Every morning `upstream-sync.yml` checks vijaysampath3/TravelBuddy (the app)
+and vijaysampath3/TravelBuddy_admin (`content-admin/`). New commits become a
+pull request ("Sync app changes..." / "Sync admin panel..."); merging an app
+one builds a new APK. Run it any time from Actions > Upstream sync > Run
+workflow. To do the admin merge by hand:
+
+```bash
+git remote add admin-upstream https://github.com/vijaysampath3/TravelBuddy_admin.git  # once
+git fetch admin-upstream
+git subtree pull --prefix=content-admin admin-upstream main
+```
 
 ## Content from the content admin panel
 

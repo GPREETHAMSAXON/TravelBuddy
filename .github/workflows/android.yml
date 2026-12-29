@@ -21,10 +21,12 @@ on:
     branches: [main]
     paths-ignore:
       - "backend/**"
+      - "content-admin/**"
       - "**.md"
   pull_request:
     paths-ignore:
       - "backend/**"
+      - "content-admin/**"
       - "**.md"
   workflow_dispatch:
 

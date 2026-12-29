@@ -1,0 +1,207 @@
+# Every day, checks the two repos this one takes code from and opens a pull
+# request when they have new commits:
+#
+#   app  vijaysampath3/TravelBuddy        -> the Flutter app (whole repo)
+#   admin vijaysampath3/TravelBuddy_admin -> content-admin/ (git subtree)
+#
+# Nothing reaches main until you merge the pull request; merging it runs the
+# Android build as usual. If his admin changes conflict with yours, an issue
+# explains how to merge them by hand instead.
+#
+# Needs: Settings > Actions > General > Workflow permissions >
+# "Allow GitHub Actions to create and approve pull requests" ticked.
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 08:47 in India, every day
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  app:
+    name: App (vijaysampath3/TravelBuddy)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/vijaysampath3/TravelBuddy.git
+      BRANCH: sync/app-upstream
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Look for new commits
+        id: check
+        run: |
+          git remote add upstream "$UPSTREAM"
+          git fetch --quiet upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Nothing new upstream."
+            echo "new=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          n=$(git rev-list --count HEAD..upstream/main)
+          echo "new=$n" >> "$GITHUB_OUTPUT"
+          {
+            echo "log<<EOF"
+            git log --format='- %h %s (%an, %ad)' --date=short HEAD..upstream/main | head -50
+            echo "EOF"
+            echo "files<<EOF"
+            git diff --stat "$(git merge-base HEAD upstream/main)" upstream/main | tail -30
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the pull request
+        if: steps.check.outputs.new != '0'
+        env:
+          LOG: ${{ steps.check.outputs.log }}
+          FILES: ${{ steps.check.outputs.files }}
+          N: ${{ steps.check.outputs.new }}
+        run: |
+          # The branch is his main as it is; the pull request merges it.
+          git push --force origin "upstream/main:refs/heads/$BRANCH"
+          body=$(cat <<EOF
+          $N new commit(s) in [vijaysampath3/TravelBuddy](https://github.com/vijaysampath3/TravelBuddy):
+
+          $LOG
+
+          <details><summary>Files changed upstream</summary>
+
+          \`\`\`
+          $FILES
+          \`\`\`
+          </details>
+
+          **Before merging**, look at what he changed. Files that exist only in
+          his app (Firebase sign-in, Supabase bookings, SOS and profile) were
+          removed here on purpose: keep them deleted. Core screens (login, home,
+          bookings, assistant) are ours: keep our version.
+
+          If GitHub says this branch has conflicts, merge on your PC:
+
+          \`\`\`bash
+          git checkout main && git pull
+          git fetch upstream && git merge upstream/main
+          # fix conflicts: git rm <file it re-adds>, git checkout --ours <core screen>
+          git add -A && git commit && git push
+          \`\`\`
+          This pull request then closes by itself.
+          EOF
+          )
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body "$body"
+            echo "Updated pull request #$pr"
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "Sync app changes from vijaysampath3/TravelBuddy ($N new)" \
+              --body "$body"
+          fi
+
+  admin:
+    name: Admin panel (vijaysampath3/TravelBuddy_admin)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/vijaysampath3/TravelBuddy_admin.git
+      BRANCH: sync/content-admin
+      PREFIX: content-admin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Look for new commits
+        id: check
+        run: |
+          git remote add admin-upstream "$UPSTREAM"
+          git fetch --quiet admin-upstream main
+          if git merge-base --is-ancestor admin-upstream/main HEAD; then
+            echo "Nothing new upstream."
+            echo "new=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          n=$(git rev-list --count HEAD..admin-upstream/main)
+          echo "new=$n" >> "$GITHUB_OUTPUT"
+          {
+            echo "log<<EOF"
+            git log --format='- %h %s (%an, %ad)' --date=short HEAD..admin-upstream/main | head -50
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Merge into content-admin/
+        if: steps.check.outputs.new != '0'
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          if git subtree pull --prefix="$PREFIX" admin-upstream main \
+               -m "Sync content-admin/ from vijaysampath3/TravelBuddy_admin"; then
+            git push --force origin "$BRANCH"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort || true
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the pull request
+        if: steps.check.outputs.new != '0' && steps.merge.outputs.ok == 'true'
+        env:
+          LOG: ${{ steps.check.outputs.log }}
+          N: ${{ steps.check.outputs.new }}
+        run: |
+          body=$(cat <<EOF
+          $N new commit(s) in [vijaysampath3/TravelBuddy_admin](https://github.com/vijaysampath3/TravelBuddy_admin), merged into \`content-admin/\`:
+
+          $LOG
+
+          Merging changes only \`content-admin/\`. The app and the backend are
+          not touched, so no APK is built.
+          EOF
+          )
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body "$body"
+            echo "Updated pull request #$pr"
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "Sync admin panel from vijaysampath3/TravelBuddy_admin ($N new)" \
+              --body "$body"
+          fi
+
+      - name: Report a conflict
+        if: steps.check.outputs.new != '0' && steps.merge.outputs.ok == 'false'
+        env:
+          LOG: ${{ steps.check.outputs.log }}
+        run: |
+          title="Admin panel sync needs a manual merge"
+          body=$(cat <<EOF
+          His new admin commits conflict with changes made in \`content-admin/\` here:
+
+          $LOG
+
+          Merge them on your PC:
+
+          \`\`\`bash
+          git checkout main && git pull
+          git remote add admin-upstream https://github.com/vijaysampath3/TravelBuddy_admin.git  # once
+          git fetch admin-upstream
+          git subtree pull --prefix=content-admin admin-upstream main
+          # fix the conflicts, then
+          git add -A && git commit && git push
+          \`\`\`
+          Close this issue afterwards.
+          EOF
+          )
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
