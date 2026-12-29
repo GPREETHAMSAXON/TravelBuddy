@@ -1,159 +1,338 @@
-# TravelBuddy app
+<div align="center">
 
-The Flutter app for TravelBuddy. The backend (Go API, AI service, admin
-console) is in `backend/`; see `backend/README.md`.
+<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:0F766E,50:0EA5E9,100:6366F1&text=TravelBuddy&fontColor=ffffff&fontSize=64&fontAlignY=36&desc=Local%20buddies%20%C2%B7%20safe%20trips%20%C2%B7%20one%20platform&descAlignY=58&descSize=18&animation=fadeIn" alt="TravelBuddy" width="100%"/>
 
-## Run against your local backend
+<a href="https://github.com/GPREETHAMSAXON/TravelBuddy">
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=20&duration=3200&pause=900&color=0EA5E9&center=true&vCenter=true&width=720&lines=Travellers+meet+verified+local+buddies;Go+modular+monolith+%C2%B7+210+API+operations;Bookings%2C+payments%2C+SOS+and+an+AI+assistant;One+push+%E2%86%92+signed+APK+%E2%86%92+in-app+update" alt="What TravelBuddy is"/>
+</a>
+
+<br/>
+
+[![Backend CI](https://github.com/GPREETHAMSAXON/TravelBuddy/actions/workflows/backend.yml/badge.svg)](https://github.com/GPREETHAMSAXON/TravelBuddy/actions/workflows/backend.yml)
+[![Android build](https://github.com/GPREETHAMSAXON/TravelBuddy/actions/workflows/android.yml/badge.svg)](https://github.com/GPREETHAMSAXON/TravelBuddy/actions/workflows/android.yml)
+[![Latest APK](https://img.shields.io/github/v/release/GPREETHAMSAXON/TravelBuddy?label=APK&color=0EA5E9)](https://github.com/GPREETHAMSAXON/TravelBuddy/releases/latest)
+
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![Flutter](https://img.shields.io/badge/Flutter-3-02569B?logo=flutter&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18%20%C2%B7%20PostGIS%20%C2%B7%20pgvector-4169E1?logo=postgresql&logoColor=white)
+![Python](https://img.shields.io/badge/AI-FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/Admin-React%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
+![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1-6BA539?logo=openapiinitiative&logoColor=white)
+![Razorpay](https://img.shields.io/badge/Payments-Razorpay-0C2451?logo=razorpay&logoColor=white)
+
+</div>
+
+<img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/aqua.png" width="100%" alt=""/>
+
+## ✨ What it is
+
+TravelBuddy connects travellers with **verified local buddies** in Indian cities, starting with Visakhapatnam. A traveller discovers places, picks a buddy who matches their languages and interests, books and pays in the app, chats in real time, and carries an **SOS button** that shares live location with their emergency contacts. Buddies earn through held payouts that release after the trip.
+
+| | |
+| --- | --- |
+| 🧭 **Discover** | Cities, places, experiences, reels and a live map, with typo-tolerant search |
+| 🤝 **Match** | Buddies ranked by language, interests, age, gender, rating and distance |
+| 🪪 **Trust** | KYC review queue, passport MRZ parsing, Verified Buddy and Verified Explorer badges |
+| 📅 **Book** | A booking state machine with a database rule against double-booking |
+| 💳 **Pay** | Razorpay orders, signed webhooks, a double-entry ledger, held payouts, refunds |
+| 🆘 **Stay safe** | SOS with location every 10 seconds, alert SMS with a tracking link, escalation |
+| 🤖 **Ask** | An AI travel assistant grounded in live catalog data through tool calls |
+| 🛠️ **Run it** | His content panel and our operations console, both on one backend |
+
+## 🏗️ System architecture
+
+```mermaid
+flowchart TB
+    subgraph Clients
+        APP["📱 Flutter app<br/>travellers and buddies"]
+        PANEL["🖥️ Admin panel<br/>content and operations"]
+        CONSOLE["🧰 Backend console<br/>KYC, payouts, SOS"]
+    end
+
+    CADDY["🔒 Caddy<br/>automatic HTTPS · api / panel / admin / media"]
+
+    subgraph Core["Go API · modular monolith"]
+        direction LR
+        ID["Identity<br/>& sessions"]
+        PRO["Profiles<br/>& availability"]
+        VER["Verification<br/>(KYC)"]
+        CAT["Catalog<br/>& matching"]
+        BOOK["Bookings<br/>& chat"]
+        PAY["Payments<br/>& ledger"]
+        SAFE["Safety<br/>& SOS"]
+        PNL["Panel API<br/>& content feeds"]
+    end
+
+    AI["🤖 AI assistant<br/>Python FastAPI"]
+
+    subgraph Data
+        PG[("PostgreSQL 18<br/>PostGIS · pgvector")]
+        VK[("Valkey<br/>events · limits")]
+        S3[("SeaweedFS S3<br/>photos · documents · reels")]
+    end
+
+    subgraph Outside["Outside services"]
+        RZP["Razorpay"]
+        SMS["MSG91 SMS"]
+        MAIL["SMTP email"]
+        FCM["FCM push"]
+        LLM["LLM provider"]
+    end
+
+    APP & PANEL & CONSOLE --> CADDY --> Core
+    Core <--> AI
+    Core --> PG & VK & S3
+    AI --> PG
+    AI --> LLM
+    PAY <--> RZP
+    SAFE --> SMS
+    ID --> SMS & MAIL
+    BOOK --> FCM
+```
+
+**Design choices**
+
+- **One modular monolith, not microservices.** 21 modules share one process and one database but talk through interfaces, so a module can be split out later without a rewrite.
+- **Contract first.** Every route is in `backend/openapi/travelbuddy.yaml`; CI fails if code and contract disagree, and the console's TypeScript types are generated from it.
+- **The database enforces the rules that matter.** Exclusion constraints stop double-booking, foreign keys are indexed, and money moves only through balanced ledger entries.
+- **Reliable side effects.** Notifications leave through an outbox table, so a crash never loses an SOS alert or sends one twice.
+
+## 🔄 Key flows
+
+<details>
+<summary><b>Booking lifecycle</b></summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> requested: traveller books
+    requested --> accepted: buddy accepts
+    requested --> declined: buddy declines
+    requested --> expired: no answer in 12 h
+    requested --> cancelled
+    accepted --> confirmed: payment captured
+    accepted --> cancelled
+    confirmed --> cancelled: refund rules apply
+    confirmed --> in_progress: trip starts
+    in_progress --> completed: trip ends
+    in_progress --> disputed: issue raised
+    completed --> disputed: issue raised
+    completed --> [*]
+```
+
+</details>
+
+<details>
+<summary><b>Payment and payout</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as Traveller app
+    participant API as Go API
+    participant R as Razorpay
+    participant L as Ledger
+    T->>API: POST /v1/bookings/{id}/payment-order
+    API->>R: create order
+    R-->>API: order id
+    API-->>T: order id + key id
+    T->>R: Checkout (card / UPI)
+    R-->>T: payment id + signature
+    T->>API: confirm (signature checked)
+    R->>API: webhook payment.captured (HMAC checked)
+    API->>L: traveller → escrow, commission → platform
+    Note over API,L: after the trip
+    API->>L: escrow → buddy payout (held, then released)
+    API->>API: daily reconciliation against Razorpay
+```
+
+</details>
+
+<details>
+<summary><b>SOS</b></summary>
+
+```mermaid
+sequenceDiagram
+    participant T as Traveller app
+    participant API as Go API
+    participant O as Outbox
+    participant C as Emergency contacts
+    participant A as Admins
+    T->>API: start SOS (location)
+    API->>O: alert job
+    O->>C: SMS with live tracking link
+    O->>A: push + console alert
+    loop every 10 s
+        T->>API: location update
+    end
+    API->>A: escalate if unacknowledged
+    T->>API: end SOS (safe / false alarm)
+```
+
+</details>
+
+<details>
+<summary><b>From a push to users</b></summary>
+
+```mermaid
+flowchart LR
+    DEV["git push main"] --> CHG{"What changed?"}
+    CHG -->|"lib/, android/"| AND["android.yml<br/>analyze · test · signed APK"]
+    AND --> REL["GitHub release app-vN"] --> UPD["Installed apps<br/>show update prompt"]
+    CHG -->|"backend/"| BE["backend.yml<br/>Go · migrations · contract · AI evals · admin · Terraform"]
+    BE --> SRV["./update.sh on the server<br/>rebuild · migrate · restart"]
+    CHG -->|"content-admin/"| SRV
+    PANELUSE["Content edited in the panel"] --> DB[("PostgreSQL")] --> FEED["/v1/content/*"] --> APPS["App shows it on next refresh"]
+    SYNC["Daily upstream-sync.yml"] --> PR["Pull request from his repos"] --> DEV
+```
+
+</details>
+
+## 📊 By the numbers
+
+| | |
+| --- | --- |
+| Go API | 21 modules · ~29k lines · 210 operations on 171 paths |
+| Database | 17 migrations · 70 tables · PostGIS + pgvector |
+| Tests | 151 Go test functions · 204 AI eval questions · migrations run up, down, up in CI |
+| Flutter app | 105 files · ~27k lines · English, Hindi, Telugu |
+| Admin | His React panel (content + operations) and our console (KYC, payouts, SOS) |
+
+## 🗂️ Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `lib/`, `android/`, `ios/`, … | The Flutter app |
+| `backend/api/` | Go API; modules under `internal/` |
+| `backend/ai/` | AI assistant service and its eval set |
+| `backend/admin/` | Backend console (React): KYC, payouts, SOS |
+| `backend/openapi/` | The API contract |
+| `backend/deploy/` | One-server deploy kit: `setup.sh`, `update.sh`, `backup.sh`, `set-razorpay.sh`, Caddy, Compose |
+| `backend/infra/` | Terraform for the production layout |
+| `backend/docs/` | Runbooks, DPDP checklist, pen-test scope, load test |
+| `content-admin/` | His admin panel (React + Vite), now on the Go backend · git subtree of vijaysampath3/TravelBuddy_admin |
+| `.github/workflows/` | `backend.yml`, `android.yml`, `upstream-sync.yml` |
+
+## 🚀 Getting started
+
+<details>
+<summary><b>Run the app against a local backend</b></summary>
 
 1. Start the backend: in Git Bash, `cd backend && make up && make seed`.
-2. Start an Android emulator (or connect a phone), then from this folder:
+2. Start an Android emulator (or connect a phone), then from the repo root:
 
    ```bash
    flutter pub get
    flutter run
    ```
 
-   A debug build talks to `http://10.0.2.2:8080` on the Android emulator and
-   `http://localhost:8080` on the iOS simulator, web and desktop. For a real
-   phone on the same Wi-Fi, pass your PC's LAN address:
+   A debug build talks to `http://10.0.2.2:8080` on the Android emulator and `http://localhost:8080` on the iOS simulator, web and desktop. For a real phone on the same Wi-Fi:
 
    ```bash
    flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8080
    ```
 
-   Sign-in codes (email and SMS) are not sent locally; they are printed in the
-   API log: `cd backend && make logs`.
+   Sign-in codes are printed in the API log locally: `cd backend && make logs`.
 
-   On the web use `flutter run -d edge --web-port 3000` (the API allows
-   browser calls from ports 3000 and 5173 only). Photo uploads, payments and
-   background SOS tracking need Android or iOS.
+   On the web use `flutter run -d edge --web-port 3000` (the API allows browser calls from ports 3000 and 5173 only). Photo uploads, payments and background SOS tracking need Android or iOS.
 
-## Optional services
+</details>
+
+<details>
+<summary><b>Deploy or update the test server</b></summary>
+
+From Git Bash on the PC:
+
+```bash
+ssh -i ~/Downloads/travelbuddy.pem ubuntu@16.4.172.179
+cd ~/travelbuddy/backend/deploy
+git -C ~/travelbuddy pull
+./update.sh            # rebuilds the API, console and panel, runs migrations
+./import-content.sh    # once: copies his Supabase content into our database
+```
+
+| Host | Serves |
+| --- | --- |
+| `api.16-4-172-179.sslip.io` | Go API |
+| `panel.16-4-172-179.sslip.io` | Admin panel (his UI) |
+| `admin.16-4-172-179.sslip.io` | Backend console |
+| `media.16-4-172-179.sslip.io` | Public photos and reels |
+
+</details>
+
+<details>
+<summary><b>Optional services</b></summary>
 
 | Feature | Without setup | To switch it on |
 | --- | --- | --- |
-| Push notifications | The bell and live updates still work | Create a Firebase project, run `flutterfire configure` (adds `android/app/google-services.json` and `ios/Runner/GoogleService-Info.plist`), enable the iOS Push capability and upload the APNs key to Firebase. Give the backend that project's service-account key (`FCM_CREDENTIALS_JSON`). |
-| Payments | "Pay" shows an error | Put Razorpay test keys on the backend (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`). The app gets the key ID from each payment order, never from a build setting. Test card: 4111 1111 1111 1111, any future date, any CVV. |
-| Google sign-in | The button explains it is not set up | OAuth client IDs for Android, iOS and web; list them in the backend's `GOOGLE_CLIENT_IDS`. |
+| Payments | "Pay" shows an error | On the server run `./set-razorpay.sh` and type your Razorpay test keys (never commit them). Add a webhook to `https://api.<host>/v1/webhooks/razorpay`. The app gets the key ID from each payment order. Test card: 4111 1111 1111 1111, any future date, any CVV. |
+| Sign-in codes and SOS SMS | Printed to the API log | MSG91 and SMTP credentials in the server's `.env` |
+| Push notifications | The bell and live updates still work | Run `flutterfire configure`, enable iOS Push, and give the backend `FCM_CREDENTIALS_JSON` |
+| Google sign-in | The button explains it is not set up | OAuth client IDs in the backend's `GOOGLE_CLIENT_IDS` |
+| AI assistant answers | Assistant reports it is unavailable | An LLM provider key in the server's `.env` |
 
-## Checks
+</details>
+
+<details>
+<summary><b>Checks</b></summary>
 
 ```bash
-flutter analyze
-flutter test
+flutter analyze && flutter test          # app
+cd backend && make test                  # Go, AI and contract checks
+cd content-admin && npm run build        # panel
 ```
 
-## Release builds
+</details>
 
-Point a release at the production API and never at HTTP:
+<details>
+<summary><b>Release builds and store checklist</b></summary>
 
 ```bash
 flutter build appbundle --dart-define=API_BASE_URL=https://api.<your-domain>
 ```
 
-`TERMS_VERSION` and `PRIVACY_VERSION` (also `--dart-define`) must match the
-server's; the defaults are `2026-12-01`.
+A release build refuses to start without an `https://` `API_BASE_URL`. `TERMS_VERSION` and `PRIVACY_VERSION` must match the server's (default `2026-12-01`). Other settings: `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL`, `GRIEVANCE_EMAIL`.
 
-A release build refuses to start without an `https://` `API_BASE_URL`.
-Other `--dart-define` settings: `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL`,
-`GRIEVANCE_EMAIL` (linked from the Account screen).
+Signing: keep the key and `android/key.properties` out of git. CI signs every build with one key from repository secrets, so updates install over each other; uninstall a PC-built APK once before the first CI build.
 
-Signing: create an upload key and `android/key.properties` (never commit it):
+- [ ] Final `applicationId` and bundle ID (replace `com.example.travelbuddy`)
+- [ ] App icon, splash screen, version in `pubspec.yaml`
+- [ ] Play Data safety and App Store privacy labels
+- [ ] Background-location declaration with a video of the SOS flow
+- [ ] Demo traveller and buddy accounts for reviewers
+- [ ] Terms, privacy, grievance contact and account deletion reachable in the app
+- [ ] Crash reporting before the staged rollout (10%, 50%, 100%)
 
-```properties
-storeFile=C:/keys/travelbuddy-upload.jks
-storePassword=...
-keyAlias=upload
-keyPassword=...
-```
+</details>
 
-### Store checklist
+<details>
+<summary><b>Staying in sync with his repositories</b></summary>
 
-- [ ] Final Android `applicationId` and iOS bundle ID (Firebase, Google sign-in and Razorpay depend on them); replace `com.example.travelbuddy`.
-- [ ] App icon, splash screen, version and build number in `pubspec.yaml`.
-- [ ] Release builds use `https://api.<domain>`; no HTTP logging (debug only); cleartext is allowed only in the debug manifest.
-- [ ] Play Data safety and App Store privacy labels: name, email, phone, date of birth, photos, identity documents, precise location (SOS only), payment info (handled by Razorpay), chat messages, AI assistant processing outside India.
-- [ ] Google Play background-location declaration with a short video of the SOS flow (location is shared from a foreground service only while SOS is on).
-- [ ] Demo traveller and demo buddy accounts on production for reviewers, with notes explaining SOS and identity checks.
-- [ ] Terms, Privacy and grievance contact reachable in the app (Account screen); account deletion in the app (Account screen).
-- [ ] Crash reporting (for example Firebase Crashlytics) before the staged rollout.
-- [ ] Staged rollout: 10%, 50%, 100% over a week, watching crashes and the API dashboard.
-- [ ] Admins who handle SOS install the app, sign in with their admin account and allow notifications.
-
-## Code layout
-
-| Folder | What is in it |
-| --- | --- |
-| `lib/api/` | HTTP client (tokens, refresh, errors), JSON models, one file per API area |
-| `lib/services/` | Live updates (WebSocket), push, location, SOS tracking, Razorpay |
-| `lib/session/` | Who is signed in, start-up, choosing the first screen |
-| `lib/l10n/` | English, Hindi and Telugu labels |
-| `lib/screens/` | Screens; `auth/` sign-up and codes, `discover/` places, buddies, wishlist, cart and partners, `bookings/` trips, chat and notifications, `buddy/` earnings, bank details and hours, `safety/` SOS |
-| `lib/widgets/` | Shared widgets |
-| `test/` | Tests; `fake_server.dart` scripts API responses |
-
-## This repository
-
-| Path | What it is |
-|---|---|
-| `lib/`, `android/`, `ios/`, ... | the Flutter app |
-| `backend/` | Go API, AI service, admin console, deploy kit (`backend/deploy/`) |
-| `content-admin/` | the content admin panel (React + Supabase): reels, map places, hotels, home sections. From vijaysampath3/TravelBuddy_admin, as a git subtree |
-| `.github/workflows/android.yml` | builds and publishes the APK on every push to `main` |
-| `.github/workflows/upstream-sync.yml` | daily: opens a pull request when either of his repos has new commits |
-
-Remotes: `origin` is this repo. `upstream` is vijaysampath3/TravelBuddy, the
-content app whose reels, Explore map, plan-a-trip screens, fonts and icons
-were merged in (merge of `upstream/main` at 01e9c40). To bring in his later
-changes:
+Every morning `upstream-sync.yml` checks vijaysampath3/TravelBuddy (app) and vijaysampath3/TravelBuddy_admin (`content-admin/`) and opens a pull request for new commits. Run it any time from **Actions → Upstream sync → Run workflow**. By hand:
 
 ```bash
-git remote add upstream https://github.com/vijaysampath3/TravelBuddy.git  # once
-git fetch upstream
-git merge upstream/main
+git fetch upstream && git merge upstream/main
+git fetch admin-upstream && git subtree pull --prefix=content-admin admin-upstream main
 ```
 
-Only his commits after the last merge come in. Files that exist only in his
-app (Firebase sign-in, Supabase bookings and SOS) were removed here on
-purpose: if one of them conflicts as "deleted in HEAD", keep it deleted.
-His screens keep their own cart and wishlist; `lib/services/content_bridge.dart`
-repeats those on this app's backend, and booking from them opens this app's
-cart (`lib/screens/traveller_booking_step1_complete.dart` is ours).
+Files that exist only in his app (Firebase sign-in, Supabase bookings and SOS) were removed here on purpose: if one conflicts as "deleted in HEAD", keep it deleted. Interface changes merge without backend work; a new field or table in his panel needs a migration and a route in `backend/api/internal/panel`.
 
-## Staying in sync with his repos
+</details>
 
-Every morning `upstream-sync.yml` checks vijaysampath3/TravelBuddy (the app)
-and vijaysampath3/TravelBuddy_admin (`content-admin/`). New commits become a
-pull request ("Sync app changes..." / "Sync admin panel..."); merging an app
-one builds a new APK. Run it any time from Actions > Upstream sync > Run
-workflow. To do the admin merge by hand:
+## 🧭 Roadmap
 
-```bash
-git remote add admin-upstream https://github.com/vijaysampath3/TravelBuddy_admin.git  # once
-git fetch admin-upstream
-git subtree pull --prefix=content-admin admin-upstream main
+```mermaid
+timeline
+    title Master plan progress
+    Built : 0 Foundations : 1 Identity : 2 Profiles : 4 Catalog : 5 Booking and chat
+    Built, needs providers : 3 KYC vendor : 6 Razorpay test run : 7 SOS SMS : 8 LLM key
+    Next : 9 Load test, pen test, DPDP, production hosting
+    Later : 10 Scale and partners
 ```
 
-## Content and the admin panel
+<div align="center">
 
-Reels, the Explore map (places, tags, hotels) and the home content sections
-are managed in the admin panel (`content-admin/`, his UI) at
-`https://panel.<server>`, and stored in this backend (`content` schema; photos
-and videos in the public content bucket). The app reads them from
-`GET /v1/content/{home,map,reels}`; without a connection it shows what it last
-loaded, or the content built into it. The panel's server side is
-`backend/api/internal/panel` (same routes and replies as his Supabase
-function). One-time copy of his Supabase content: `backend/deploy/import-content.sh`.
+<img src="https://capsule-render.vercel.app/api?type=waving&height=110&color=0:6366F1,50:0EA5E9,100:0F766E&section=footer" alt="" width="100%"/>
 
-## Automatic builds and updates
+Built by [G. Preetham Saxon](https://github.com/GPREETHAMSAXON) · content app and panel UI by [vijaysampath3](https://github.com/vijaysampath3)
 
-Every push to `main` (outside `backend/`) runs `.github/workflows/android.yml`:
-analyze, test, build a signed release APK against the live backend, and
-publish it as a GitHub release `app-v<N>` with `TravelBuddy.apk`. Get it from
-the repo's **Releases** page. Installed copies built this way check for a
-newer release when they start and offer to download it.
-
-The workflow needs the signing secrets listed at the top of the workflow
-file. All CI builds use that one key, so each update installs over the last.
-An APK built on a PC is signed with a different key: uninstall it once before
-installing the first CI build.
+</div>
