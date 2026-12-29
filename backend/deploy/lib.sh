@@ -56,6 +56,15 @@ JSON
 
 # The backend's console (admin-dist/) and the admin panel (panel-dist/),
 # built in a Node container and served by Caddy.
+# refill DIR SRC: replace DIR's contents with SRC's, keeping DIR itself.
+# Caddy mounts DIR; deleting and recreating it would leave Caddy serving
+# the old, empty folder (404) until it restarts.
+refill() {
+  mkdir -p "$1"
+  find "$1" -mindepth 1 -delete
+  cp -r "$2"/. "$1"/
+}
+
 build_frontends() {
   local backend repo
   backend="$(cd .. && pwd)"
@@ -63,14 +72,14 @@ build_frontends() {
   say "Building the backend console"
   sudo docker run --rm -v "$backend":/w -w /w/admin -e HOME=/tmp \
     --user "$(id -u):$(id -g)" node:22-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
-  rm -rf admin-dist && cp -r ../admin/dist admin-dist
+  refill admin-dist ../admin/dist
   printf '{ "apiBaseUrl": "https://%s" }\n' "$(getval API_HOST)" > admin-dist/config.json
 
   if [ -f "$repo/content-admin/package.json" ]; then
     say "Building the admin panel"
     sudo docker run --rm -v "$repo/content-admin":/w -w /w -e HOME=/tmp \
       --user "$(id -u):$(id -g)" node:22-alpine sh -c "npm ci --no-audit --no-fund && npx vite build"
-    rm -rf panel-dist && cp -r "$repo/content-admin/dist" panel-dist
+    refill panel-dist "$repo/content-admin/dist"
   else
     echo "  content-admin/ is not here; skipping the panel"
     mkdir -p panel-dist
