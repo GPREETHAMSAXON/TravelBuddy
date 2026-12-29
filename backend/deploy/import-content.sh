@@ -13,8 +13,13 @@ C=(sudo docker compose -f docker-compose.prod.yml)
 # shellcheck source=lib.sh
 . ./lib.sh
 
-read -rp "Supabase project URL (https://<ref>.supabase.co): " SUPABASE_URL
-read -rsp "Supabase anon key: " SUPABASE_ANON_KEY; echo
+# His panel's project (from content-admin/supabase/seeds).
+DEFAULT_URL=https://dkaqkhswdgwyuwsfxvix.supabase.co
+read -rp "Supabase project URL [$DEFAULT_URL]: " SUPABASE_URL
+SUPABASE_URL="${SUPABASE_URL:-$DEFAULT_URL}"
+echo "The anon (public) key: Supabase > Project Settings > API Keys, or VITE_SUPABASE_ANON_KEY in his .env."
+read -rsp "Supabase anon key (hidden): " SUPABASE_ANON_KEY; echo
+[ -n "$SUPABASE_ANON_KEY" ] || die "The anon key is needed to read his tables."
 BUCKET="$(getval CONTENT_S3_BUCKET)"
 BASE="https://$(getval MEDIA_HOST)/$BUCKET"
 WORK="$(mktemp -d)"

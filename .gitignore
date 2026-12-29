@@ -64,3 +64,5 @@ backend/**/dist/
 firebase/.env
 supabase/.env
 **/google-services.json
+# The app's Firebase config (public identifiers, restricted key) is committed.
+!android/app/google-services.json
