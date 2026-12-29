@@ -79,16 +79,17 @@ type Config struct {
 
 // Service implements sign-up, sign-in, verification and sessions.
 type Service struct {
-	pool   *sql.DB
-	store  store
-	cfg    Config
-	hasher *hasher
-	signer *auth.Signer
-	google *GoogleVerifier
-	sms    notification.SMS
-	email  notification.Email
-	log    *slog.Logger
-	now    func() time.Time
+	pool     *sql.DB
+	store    store
+	cfg      Config
+	hasher   *hasher
+	signer   *auth.Signer
+	google   *GoogleVerifier
+	firebase *FirebaseVerifier
+	sms      notification.SMS
+	email    notification.Email
+	log      *slog.Logger
+	now      func() time.Time
 
 	// Other modules' clean-up when an account is deleted (see OnAccountDeleted).
 	eraseInTx  []func(ctx context.Context, tx *sql.Tx, userID string) error
@@ -591,6 +592,66 @@ func (s *Service) VerifyCode(ctx context.Context, caller *auth.Principal, challe
 		})
 	default:
 		return out, errInvalidCode
+	}
+	return out, err
+}
+
+// UseFirebase turns on phone verification with Firebase Authentication:
+// Google sends the SMS and the app sends back the ID token it got.
+func (s *Service) UseFirebase(f *FirebaseVerifier) { s.firebase = f }
+
+// FirebaseEnabled reports whether phone codes go through Firebase.
+func (s *Service) FirebaseEnabled() bool { return s.firebase.Enabled() }
+
+// FirebasePhone verifies a phone (purpose verify_phone, signed in) or signs
+// in with one (purpose login_phone) using a Firebase phone ID token.
+func (s *Service) FirebasePhone(ctx context.Context, caller *auth.Principal, purpose, idToken string, m Meta) (VerifyResult, error) {
+	var out VerifyResult
+	if !s.firebase.Enabled() {
+		return out, &Error{Status: 501, Code: "firebase-not-configured", Detail: "phone sign-in through Firebase is not configured on this server"}
+	}
+	phone, err := s.firebase.VerifyPhone(ctx, idToken)
+	if err != nil {
+		s.log.InfoContext(ctx, "firebase token rejected", "error", err)
+		return out, &Error{Status: 401, Code: "invalid-firebase-token", Detail: "phone verification failed; request a new code"}
+	}
+	switch purpose {
+	case PurposeVerifyPhone:
+		if caller == nil {
+			return out, &Error{Status: 401, Code: "unauthorized", Detail: "sign in to verify"}
+		}
+		err = db.InTx(ctx, s.pool, func(tx *sql.Tx) error {
+			if err := s.store.setVerifiedPhone(ctx, tx, caller.UserID, phone); err != nil {
+				if errors.Is(err, errPhoneTaken) {
+					return &Error{Status: 409, Code: "phone-taken", Detail: "this number is already used by another account"}
+				}
+				return err
+			}
+			if err := s.store.audit(ctx, tx, caller.UserID, "user."+purpose, caller.UserID, m, map[string]any{"via": "firebase"}); err != nil {
+				return err
+			}
+			u, err := s.store.userByID(ctx, tx, caller.UserID, false)
+			out.User = &u
+			return err
+		})
+	case PurposeLoginPhone:
+		err = db.InTx(ctx, s.pool, func(tx *sql.Tx) error {
+			u, err := s.store.userByVerifiedPhone(ctx, tx, phone)
+			if errors.Is(err, errNotFound) {
+				return &Error{Status: 404, Code: "no-account", Detail: "no account uses this number yet; sign up first"}
+			}
+			if err != nil {
+				return err
+			}
+			if u.Status != "active" {
+				return errAccountUnavailable
+			}
+			res, err := s.startSession(ctx, tx, u, m)
+			out.Auth = &res
+			return err
+		})
+	default:
+		return out, invalid("purpose", "must be verify_phone or login_phone")
 	}
 	return out, err
 }

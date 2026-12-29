@@ -14,10 +14,19 @@ import (
 
 // table describes a content table the panel edits.
 type table struct {
-	name   string // content.<name>
+	in     string // schema; "" = content
+	name   string // <schema>.<name>
 	what   string // "This destination", for not-found replies
 	entity string // audit target type
 	schema schema
+}
+
+// ref is the table's qualified name (from the definitions, never a request).
+func (t table) ref() string {
+	if t.in == "" {
+		return "content." + t.name
+	}
+	return t.in + "." + t.name
 }
 
 var (
@@ -173,9 +182,9 @@ func (m *Module) insert(ctx context.Context, t table, vals map[string]any) (map[
 		return nil, err
 	}
 	list := strings.Join(cols, ", ")
-	q := fmt.Sprintf(`INSERT INTO content.%[1]s (%[2]s)
-		SELECT %[2]s FROM jsonb_populate_record(NULL::content.%[1]s, $1::jsonb)
-		RETURNING to_jsonb(%[1]s.*)`, t.name, list)
+	q := fmt.Sprintf(`INSERT INTO %[1]s AS t (%[2]s)
+		SELECT %[2]s FROM jsonb_populate_record(NULL::%[1]s, $1::jsonb)
+		RETURNING to_jsonb(t.*)`, t.ref(), list)
 	return m.row(ctx, q, string(body))
 }
 
@@ -188,9 +197,9 @@ func (m *Module) update(ctx context.Context, t table, id string, vals map[string
 	if err != nil {
 		return nil, err
 	}
-	q := fmt.Sprintf(`UPDATE content.%[1]s t SET %[2]s
-		FROM jsonb_populate_record(NULL::content.%[1]s, $1::jsonb) r
-		WHERE t.id = $2 RETURNING to_jsonb(t.*)`, t.name, strings.Join(sets, ", "))
+	q := fmt.Sprintf(`UPDATE %[1]s t SET %[2]s
+		FROM jsonb_populate_record(NULL::%[1]s, $1::jsonb) r
+		WHERE t.id = $2 RETURNING to_jsonb(t.*)`, t.ref(), strings.Join(sets, ", "))
 	row, err := m.row(ctx, q, string(body), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound(t.what)
@@ -199,7 +208,7 @@ func (m *Module) update(ctx context.Context, t table, id string, vals map[string
 }
 
 func (m *Module) find(ctx context.Context, t table, id string) (map[string]any, error) {
-	row, err := m.row(ctx, fmt.Sprintf(`SELECT to_jsonb(t.*) FROM content.%s t WHERE t.id = $1`, t.name), id)
+	row, err := m.row(ctx, fmt.Sprintf(`SELECT to_jsonb(t.*) FROM %s t WHERE t.id = $1`, t.ref()), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound(t.what)
 	}
@@ -207,7 +216,7 @@ func (m *Module) find(ctx context.Context, t table, id string) (map[string]any, 
 }
 
 func (m *Module) remove(ctx context.Context, t table, id string) (map[string]any, error) {
-	row, err := m.row(ctx, fmt.Sprintf(`DELETE FROM content.%s t WHERE t.id = $1 RETURNING to_jsonb(t.*)`, t.name), id)
+	row, err := m.row(ctx, fmt.Sprintf(`DELETE FROM %s t WHERE t.id = $1 RETURNING to_jsonb(t.*)`, t.ref()), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound(t.what)
 	}

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  BellRing,
   Building2,
   BookOpen,
   ChevronDown,
@@ -35,6 +36,12 @@ type Counts = Partial<Record<SectionKey, number>>;
 
 /** Shown as tabs under one "Buddies" entry in the menu. */
 const buddyTabs: SectionKey[] = ['Local Buddies', 'Buddy Requests'];
+/** Shown as tabs under one "Notifications" entry. */
+const notificationTabs: SectionKey[] = ['Campaigns', 'Offers', 'Meal-time ideas'];
+const tabGroups: { label: string; tabs: SectionKey[] }[] = [
+  { label: 'Buddies', tabs: buddyTabs },
+  { label: 'Notifications', tabs: notificationTabs },
+];
 
 const navigation: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard },
@@ -44,6 +51,7 @@ const navigation: NavItem[] = [
   { label: 'Hotels', icon: Building2 },
   { label: 'Reels', icon: Clapperboard },
   { label: 'App Content', icon: Smartphone },
+  { label: 'Notifications', icon: BellRing, tabs: notificationTabs },
   { label: 'Bookings & Trips', icon: BookOpen },
   { label: 'Live Trip Monitoring', icon: Compass },
   { label: 'SOS & Emergency', icon: AlertTriangle },
@@ -75,15 +83,16 @@ export function Sidebar({ activeSection, setActiveSection, counts, open, onClose
   </>;
 }
 
-/** Switches between the two buddy lists. Shows nothing in other sections. */
+/** Switches between the tabs of a menu entry (Buddies, Notifications). Shows nothing elsewhere. */
 export function BuddyTabs({ activeSection, counts, onNavigate }: { activeSection: SectionKey; counts: Counts; onNavigate: Navigate }) {
-  if (!buddyTabs.includes(activeSection)) return null;
+  const group = tabGroups.find((g) => g.tabs.includes(activeSection));
+  if (!group) return null;
   return (
-    <nav aria-label="Buddies" className="mb-5 flex w-fit max-w-full gap-1 rounded-2xl border border-[#eee5dc] bg-white p-1">
-      {buddyTabs.map((section) => {
+    <nav aria-label={group.label} className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-[#eee5dc] bg-white p-1">
+      {group.tabs.map((section) => {
         const active = section === activeSection;
         return (
-          <button key={section} type="button" aria-current={active ? 'page' : undefined} onClick={() => onNavigate(section)} className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${active ? 'bg-[#f47712] text-white' : 'text-[#625b55] hover:bg-[#fff4e9] hover:text-[#dc6509]'}`}>
+          <button key={section} type="button" aria-current={active ? 'page' : undefined} onClick={() => onNavigate(section)} className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${active ? 'bg-[#f47712] text-white' : 'text-[#625b55] hover:bg-[#fff4e9] hover:text-[#dc6509]'}`}>
             {section}
             {Boolean(counts[section]) && <span className={`rounded-full px-2 py-0.5 text-[10px] ${active ? 'bg-white text-[#dc6509]' : 'bg-[#fff0dd] text-[#dc6509]'}`}>{counts[section]}</span>}
           </button>

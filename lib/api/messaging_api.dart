@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'api_client.dart';
 import 'ids.dart';
 
@@ -53,6 +55,71 @@ class AppNotification {
   bool get read => j['read'] as bool? ?? false;
   String? get bookingId => data['bookingId'] as String?;
   String? get conversationId => data['conversationId'] as String?;
+
+  /// Where tapping it goes (tb://… or https://…).
+  String? get link => data['link'] as String?;
+
+  /// A picture, for offers and campaigns.
+  String? get image => data['image'] as String?;
+
+  /// Buttons: id, title and optional link.
+  List<NotificationButton> get actions {
+    final raw = data['actions'];
+    try {
+      final list = raw is String ? jsonDecode(raw) : raw;
+      if (list is! List) return const [];
+      return [
+        for (final a in list)
+          if (a is Map && a['id'] is String && a['title'] is String)
+            NotificationButton(a['id'] as String, a['title'] as String, a['link'] as String?),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool get isOffer => kind.startsWith('meal') || kind.startsWith('campaign');
+}
+
+class NotificationButton {
+  const NotificationButton(this.id, this.title, this.link);
+  final String id;
+  final String title;
+  final String? link;
+}
+
+/// What a user wants to be notified about. Bookings, payments and SOS are
+/// always sent.
+class NotificationPreferences {
+  NotificationPreferences({
+    required this.chat,
+    required this.reminders,
+    required this.offers,
+    required this.mealIdeas,
+    required this.quietStart,
+    required this.quietEnd,
+  });
+
+  factory NotificationPreferences.fromJson(Map<String, dynamic> j) => NotificationPreferences(
+        chat: j['chat'] as bool? ?? true,
+        reminders: j['reminders'] as bool? ?? true,
+        offers: j['offers'] as bool? ?? true,
+        mealIdeas: j['mealIdeas'] as bool? ?? true,
+        quietStart: j['quietStart'] as String? ?? '22:00',
+        quietEnd: j['quietEnd'] as String? ?? '08:00',
+      );
+
+  bool chat, reminders, offers, mealIdeas;
+  String quietStart, quietEnd; // "HH:MM", India time
+
+  Map<String, dynamic> toJson() => {
+        'chat': chat,
+        'reminders': reminders,
+        'offers': offers,
+        'mealIdeas': mealIdeas,
+        'quietStart': quietStart,
+        'quietEnd': quietEnd,
+      };
 }
 
 /// Chat between the two sides of a booking, and the notification bell.
@@ -92,6 +159,16 @@ class MessagingApi {
 
   Future<void> markNotificationsRead({List<String>? ids, bool all = false}) =>
       _api.post('/v1/notifications/read', body: all ? {'all': true} : {'ids': ids ?? const []});
+
+  Future<NotificationPreferences> notificationPreferences() async =>
+      NotificationPreferences.fromJson(_m(await _api.get('/v1/me/notification-preferences')));
+
+  Future<NotificationPreferences> saveNotificationPreferences(NotificationPreferences p) async =>
+      NotificationPreferences.fromJson(_m(await _api.put('/v1/me/notification-preferences', body: p.toJson())));
+
+  /// Marks it read and records the button tapped, if any.
+  Future<void> notificationOpened(String id, {String? action}) =>
+      _api.post('/v1/notifications/$id/opened', body: {'action': ?action});
 
   Future<String> registerDevice({required String platform, required String fcmToken, String? appVersion}) async {
     final j = _m(await _api.post('/v1/me/devices', body: {'platform': platform, 'fcmToken': fcmToken, 'appVersion': ?appVersion}));

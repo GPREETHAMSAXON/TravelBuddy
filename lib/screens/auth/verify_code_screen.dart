@@ -1,15 +1,21 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../api/api_error.dart';
 import '../../api/models.dart';
+import '../../services/phone_auth.dart';
 import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/form_widgets.dart';
 
 /// Sends a 6-digit code and checks it.
+///
+/// Phone codes go through Firebase Authentication when the app has a
+/// Firebase project (Google sends the SMS); otherwise, and for email, the
+/// backend sends them.
 ///
 /// purpose `verify_email` / `verify_phone` confirm the signed-in user's
 /// email or a phone to add; `login_phone` signs in with a phone number.
@@ -40,6 +46,13 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
   int _wait = 0;
   Timer? _timer;
 
+  // Firebase phone codes.
+  bool _firebase = false;
+  String? _verificationId;
+  int? _resendToken;
+
+  bool get _phone => widget.purpose == 'verify_phone' || widget.purpose == 'login_phone';
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +71,12 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
       _busy = true;
       _error = null;
     });
+    if (_phone && widget.destination != null && await FirebasePhone.available()) {
+      _firebase = true;
+      await _sendWithFirebase();
+      return;
+    }
+    _firebase = false;
     try {
       final c = await Session.of(context).auth.sendCode(widget.purpose, destination: widget.destination);
       _startCountdown(c.resendAfter.inSeconds);
@@ -65,6 +84,69 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
     } on ApiException catch (e) {
       if (e.retryAfter != null) _startCountdown(e.retryAfter!.inSeconds);
       setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendWithFirebase() async {
+    try {
+      await FirebasePhone.send(
+        widget.destination!,
+        resendToken: _resendToken,
+        onCodeSent: (id, token) {
+          if (!mounted) return;
+          setState(() {
+            _verificationId = id;
+            _resendToken = token;
+            _busy = false;
+          });
+          _startCountdown(30);
+        },
+        onVerified: (idToken) => _finishWithFirebase(idToken),
+        onFailed: _firebaseFailed,
+      );
+    } on FirebaseAuthException catch (e) {
+      _firebaseFailed(e);
+    }
+  }
+
+  void _firebaseFailed(FirebaseAuthException e) {
+    if (!mounted) return;
+    if (FirebasePhone.isSetupProblem(e) && _verificationId == null) {
+      // Firebase can't send codes here: let the backend send one.
+      if (kDebugMode) debugPrint('Firebase phone codes unavailable (${e.code}); using the backend');
+      FirebasePhone.disable();
+      _send();
+      return;
+    }
+    setState(() {
+      _error = FirebasePhone.message(e);
+      _busy = false;
+    });
+  }
+
+  Future<void> _finishWithFirebase(String idToken) async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final session = Session.of(context);
+    try {
+      final r = await session.auth.firebasePhone(widget.purpose, idToken);
+      if (r.auth != null) await session.signIn(r.auth!);
+      if (r.user != null) session.setUser(r.user!);
+      if (mounted) widget.onDone(context);
+    } on ApiException catch (e) {
+      if (e.status == 501) {
+        // This server doesn't accept Firebase codes yet.
+        FirebasePhone.disable();
+        setState(() => _verificationId = null);
+        _send();
+        return;
+      }
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -87,6 +169,26 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
     final code = _code.text.trim();
     if (!RegExp(r'^[0-9]{6}$').hasMatch(code)) {
       setState(() => _error = 'Enter the 6-digit code.');
+      return;
+    }
+    if (_firebase) {
+      final id = _verificationId;
+      if (id == null) return;
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        final token = await FirebasePhone.confirm(id, code);
+        await _finishWithFirebase(token);
+      } on FirebaseAuthException catch (e) {
+        if (mounted) {
+          setState(() {
+            _error = FirebasePhone.message(e);
+            _busy = false;
+          });
+        }
+      }
       return;
     }
     if (_challenge == null) return;
@@ -115,7 +217,11 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
       'verify_phone' => 'Confirm your phone',
       _ => 'Sign in with a code',
     };
-    final sentTo = _challenge == null ? 'Sending a code…' : 'We sent a 6-digit code to ${_challenge!.sentTo}.';
+    final sentTo = _firebase
+        ? (_verificationId == null ? 'Sending a code…' : 'We sent a 6-digit code by SMS to ${widget.destination}.')
+        : _challenge == null
+            ? 'Sending a code…'
+            : 'We sent a 6-digit code to ${_challenge!.sentTo}.';
     return SimplePage(
       title: what,
       subtitle: sentTo,
@@ -131,7 +237,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _verify(),
         ),
-        if (kDebugMode)
+        if (kDebugMode && !_firebase)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text('Local backend: the code is printed in `make logs`.',

@@ -63,7 +63,11 @@ func TestFCM(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}`))
 			return
 		}
-		sent = append(sent, m.Message.Token+"|"+m.Message.Notification["title"]+"|"+m.Message.Data["bookingId"])
+		if m.Message.Notification != nil {
+			http.Error(w, "android must get data only", 400)
+			return
+		}
+		sent = append(sent, m.Message.Token+"|"+m.Message.Data["tb_title"]+"|"+m.Message.Data["bookingId"]+"|"+m.Message.Data["tb_channel"]+"|"+m.Message.Data["tb_actions"])
 		_, _ = w.Write([]byte(`{"name":"projects/demo-proj/messages/1"}`))
 	}))
 	defer sendSrv.Close()
@@ -75,7 +79,8 @@ func TestFCM(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.sendBase = sendSrv.URL
-	msg := PushMessage{Title: "Trip accepted", Body: "Ravi accepted", Data: map[string]string{"bookingId": "b1"}}
+	msg := PushMessage{Title: "Trip accepted", Body: "Ravi accepted", Data: map[string]string{"bookingId": "b1"},
+		Channel: "payments", Actions: []PushAction{{ID: "pay", Title: "Pay now", Link: "tb://bookings/b1"}}}
 	dead, err := f.Send(context.Background(), []string{"alive-token-1", "dead-token-2"}, msg)
 	if err != nil || len(dead) != 1 || dead[0] != "dead-token-2" {
 		t.Fatalf("dead=%v err=%v", dead, err)
@@ -83,11 +88,14 @@ func TestFCM(t *testing.T) {
 	if _, err := f.Send(context.Background(), []string{"alive-token-3"}, msg); err != nil {
 		t.Fatal(err)
 	}
-	if len(sent) != 2 || sent[0] != "alive-token-1|Trip accepted|b1" {
+	if len(sent) != 2 || sent[0] != `alive-token-1|Trip accepted|b1|payments|[{"id":"pay","title":"Pay now","link":"tb://bookings/b1"}]` {
 		t.Fatalf("sent = %v", sent)
 	}
 	if exchanges.Load() != 1 {
 		t.Fatalf("token exchanged %d times, want 1 (cached)", exchanges.Load())
+	}
+	if d := fcmData(PushMessage{Title: "t", Channel: "nonsense"}); d["tb_channel"] != "bookings" {
+		t.Fatalf("unknown channel kept: %v", d)
 	}
 	if _, err := NewFCM(`{"project_id":"x"}`); err == nil {
 		t.Fatal("incomplete credentials accepted")

@@ -62,28 +62,9 @@ var errGoogleToken = errors.New("invalid Google ID token")
 
 // Verify validates token and returns the identity it asserts.
 func (g *GoogleVerifier) Verify(ctx context.Context, token string) (GoogleIdentity, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 || len(token) > 8192 {
-		return GoogleIdentity{}, fmt.Errorf("%w: malformed", errGoogleToken)
-	}
-	var h struct {
-		Alg string `json:"alg"`
-		Kid string `json:"kid"`
-	}
-	if err := decodeSegment(parts[0], &h); err != nil || h.Alg != "RS256" {
-		return GoogleIdentity{}, fmt.Errorf("%w: header", errGoogleToken)
-	}
-	key, err := g.key(ctx, h.Kid)
+	parts, err := g.checkSignature(ctx, token, errGoogleToken)
 	if err != nil {
 		return GoogleIdentity{}, err
-	}
-	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return GoogleIdentity{}, fmt.Errorf("%w: signature encoding", errGoogleToken)
-	}
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig); err != nil {
-		return GoogleIdentity{}, fmt.Errorf("%w: signature", errGoogleToken)
 	}
 
 	var c struct {
@@ -114,6 +95,35 @@ func (g *GoogleVerifier) Verify(ctx context.Context, token string) (GoogleIdenti
 	}
 	verified := string(c.EmailVerified) == "true" || string(c.EmailVerified) == `"true"`
 	return GoogleIdentity{Subject: c.Sub, Email: c.Email, EmailVerified: verified, Name: c.Name}, nil
+}
+
+// checkSignature verifies an RS256 JWT against the cached key set and
+// returns its three segments.
+func (g *GoogleVerifier) checkSignature(ctx context.Context, token string, base error) ([]string, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || len(token) > 8192 {
+		return nil, fmt.Errorf("%w: malformed", base)
+	}
+	var h struct {
+		Alg string `json:"alg"`
+		Kid string `json:"kid"`
+	}
+	if err := decodeSegment(parts[0], &h); err != nil || h.Alg != "RS256" {
+		return nil, fmt.Errorf("%w: header", base)
+	}
+	key, err := g.key(ctx, h.Kid)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return nil, fmt.Errorf("%w: signature encoding", base)
+	}
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if err := rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig); err != nil {
+		return nil, fmt.Errorf("%w: signature", base)
+	}
+	return parts, nil
 }
 
 func decodeSegment(seg string, v any) error {

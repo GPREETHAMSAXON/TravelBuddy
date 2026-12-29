@@ -5,14 +5,16 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../../api/api_error.dart';
 import '../../api/messaging_api.dart';
+import '../../services/deep_links.dart';
 import '../../services/live.dart';
 import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/catalog_widgets.dart';
-import 'booking_screen.dart';
 import 'chat_screen.dart';
+import 'notification_settings_screen.dart';
 
-/// The bell: booking updates, messages and safety alerts, newest first.
+/// The bell: booking updates, payments, messages, safety alerts, offers and
+/// reminders, newest first.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -73,18 +75,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _open(AppNotification n) async {
-    if (!n.read) _api.markNotificationsRead(ids: [n.id]).catchError((_) {});
-    final nav = Navigator.of(context);
-    if (n.conversationId != null) {
-      await nav.push(MaterialPageRoute(builder: (_) => ChatScreen(conversationId: n.conversationId!)));
-    } else if (n.bookingId != null) {
-      await nav.push(MaterialPageRoute(builder: (_) => BookingScreen(bookingId: n.bookingId!)));
+  Future<void> _open(AppNotification n, {NotificationButton? button}) async {
+    if (!n.read || button != null) {
+      _api.notificationOpened(n.id, action: button?.id).catchError((_) {});
     }
+    final link = button?.link ?? n.link;
+    await DeepLinks.open(link, data: {
+      ...n.data,
+      'tb_title': n.title,
+      'tb_body': n.body,
+      if (n.image != null) 'tb_image': n.image,
+    });
     _load();
   }
 
   IconData _icon(String kind) {
+    if (kind.startsWith('meal')) return Icons.restaurant_outlined;
+    if (kind.startsWith('campaign')) return Icons.local_offer_outlined;
+    if (kind.startsWith('reminder')) return Icons.alarm_outlined;
     if (kind.startsWith('chat')) return Icons.chat_bubble_outline_rounded;
     if (kind.startsWith('sos')) return Icons.sos_rounded;
     if (kind.contains('payment') || kind.contains('payout')) return Icons.payments_outlined;
@@ -112,6 +120,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         title: const Text('Notifications'),
         actions: [
           IconButton(
+            tooltip: 'Notification settings',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationSettingsScreen())),
+            icon: const Icon(Icons.tune_rounded),
+          ),
+          IconButton(
             tooltip: 'Messages',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConversationsScreen())),
             icon: const Icon(Icons.forum_outlined),
@@ -134,13 +147,57 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             return TextButton(onPressed: () => _load(more: true), child: const Text('Show older'));
                           }
                           final n = _items[i];
-                          return ListTile(
-                            tileColor: n.read ? null : const Color(0xFFFFF4EC),
-                            leading: CircleAvatar(backgroundColor: AppTheme.iconBoxBg, child: Icon(_icon(n.kind), color: AppTheme.primaryOrange)),
-                            title: Text(n.title, style: AppTheme.sans(fontWeight: n.read ? FontWeight.w600 : FontWeight.w800)),
-                            subtitle: Text(n.body),
-                            trailing: Text(_ago(n.createdAt), style: AppTheme.sans(fontSize: 11, color: AppTheme.slateText)),
-                            onTap: () => _open(n),
+                          final buttons = n.actions.where((a) => a.id != 'later').toList();
+                          return Material(
+                            color: n.read ? Colors.transparent : const Color(0xFFFFF4EC),
+                            child: InkWell(
+                              onTap: () => _open(n),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  CircleAvatar(
+                                    backgroundColor: AppTheme.iconBoxBg,
+                                    child: Icon(_icon(n.kind), color: AppTheme.primaryOrange),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Row(children: [
+                                        Expanded(
+                                          child: Text(n.title,
+                                              style: AppTheme.sans(fontWeight: n.read ? FontWeight.w600 : FontWeight.w800)),
+                                        ),
+                                        Text(_ago(n.createdAt), style: AppTheme.sans(fontSize: 11, color: AppTheme.slateText)),
+                                      ]),
+                                      const SizedBox(height: 2),
+                                      Text(n.body, style: AppTheme.sans(fontSize: 13, color: AppTheme.slateText)),
+                                      if (n.image != null) ...[
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: AspectRatio(
+                                            aspectRatio: 2,
+                                            child: Image.network(n.image!, fit: BoxFit.cover,
+                                                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                                          ),
+                                        ),
+                                      ],
+                                      if (buttons.isNotEmpty)
+                                        Wrap(spacing: 8, children: [
+                                          for (final b in buttons)
+                                            ActionChip(
+                                              label: Text(b.title),
+                                              labelStyle: AppTheme.sans(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryOrange),
+                                              backgroundColor: Colors.white,
+                                              side: const BorderSide(color: AppTheme.softBorder),
+                                              onPressed: () => _open(n, button: b),
+                                            ),
+                                        ]),
+                                    ]),
+                                  ),
+                                ]),
+                              ),
+                            ),
                           );
                         },
                       ),

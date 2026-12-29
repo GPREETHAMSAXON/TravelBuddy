@@ -3,15 +3,13 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../api/messaging_api.dart';
 import '../api/token_store.dart';
-import '../app_nav.dart';
-import '../screens/bookings/booking_screen.dart';
-import '../screens/bookings/chat_screen.dart';
+import 'deep_links.dart';
+import 'notifier.dart';
 
 /// Push notifications through Firebase Cloud Messaging.
 ///
@@ -37,21 +35,18 @@ class PushService {
     try {
       await Firebase.initializeApp();
       _ready = true;
-      FirebaseMessaging.onMessageOpenedApp.listen(_open);
+      await Notifier.init();
+      Notifier.onOpen = _opened;
+      // Pushes drawn by the system (iOS): the data is the same.
+      FirebaseMessaging.onMessageOpenedApp.listen((m) => _opened(m.data, null, m.data['tb_link'] as String?));
       final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial != null) {
         // Let the first screen settle before navigating.
-        Future.delayed(const Duration(seconds: 1), () => _open(initial));
+        Future.delayed(const Duration(seconds: 1), () => _opened(initial.data, null, initial.data['tb_link'] as String?));
       }
-      FirebaseMessaging.onMessage.listen((m) {
-        final ctx = appNavigatorKey.currentContext;
-        final n = m.notification;
-        if (ctx == null || n == null) return;
-        ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(SnackBar(
-          content: Text([n.title, n.body].whereType<String>().join(': ')),
-          action: SnackBarAction(label: 'Open', onPressed: () => _open(m)),
-        ));
-      });
+      // While the app is open, show it like any other notification.
+      FirebaseMessaging.onMessage.listen((m) => Notifier.show(m.data));
+      await Notifier.handleLaunch();
     } catch (e) {
       if (kDebugMode) debugPrint('Push notifications are off: Firebase is not configured ($e)');
     }
@@ -63,6 +58,7 @@ class PushService {
     await _init();
     if (!_ready) return;
     try {
+      await Notifier.askPermission();
       final settings = await FirebaseMessaging.instance.requestPermission();
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       final token = await FirebaseMessaging.instance.getToken();
@@ -104,15 +100,21 @@ class PushService {
     } catch (_) {}
   }
 
-  void _open(RemoteMessage m) {
-    final nav = appNavigatorKey.currentState;
-    if (nav == null) return;
-    final conversationId = m.data['conversationId'] as String?;
-    final bookingId = m.data['bookingId'] as String?;
-    if (conversationId != null) {
-      nav.push(MaterialPageRoute(builder: (_) => ChatScreen(conversationId: conversationId)));
-    } else if (bookingId != null) {
-      nav.push(MaterialPageRoute(builder: (_) => BookingScreen(bookingId: bookingId)));
+  /// A notification or one of its buttons was tapped.
+  void _opened(Map<String, dynamic> data, String? action, String? link) {
+    final id = data['tb_id'] as String?;
+    final api = _api;
+    if (id != null && api != null && api.hasAccessToken) {
+      MessagingApi(api).notificationOpened(id, action: action).catchError((_) {});
     }
+    DeepLinks.open(link, data: data);
   }
+}
+
+/// Pushes that arrive while the app is in the background or closed. Ours
+/// carry data only, so the app draws them (pictures and buttons).
+@pragma('vm:entry-point')
+Future<void> firebaseBackgroundMessage(RemoteMessage m) async {
+  await Firebase.initializeApp();
+  if (m.notification == null) await Notifier.show(m.data);
 }

@@ -203,6 +203,8 @@ type AuthConfig struct {
 	OTPSecret string
 
 	GoogleClientIDs []string
+	// FirebaseProjectID turns on phone sign-in through Firebase Authentication.
+	FirebaseProjectID string
 
 	SMSProvider string // "log" (local/staging only) | "msg91"
 	// MSG91 one-time-code SMS: a DLT template with the variable ##otp##.
@@ -265,6 +267,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 			SessionMaxAge:      p.duration("SESSION_MAX_AGE", 90*24*time.Hour),
 			OTPSecret:          p.str("OTP_SECRET", ""),
 			GoogleClientIDs:    p.list("GOOGLE_CLIENT_IDS"),
+			FirebaseProjectID:  p.str("FIREBASE_PROJECT_ID", ""),
 			SMSProvider:        strings.ToLower(p.str("SMS_PROVIDER", "log")),
 			MSG91AuthKey:       p.str("MSG91_AUTH_KEY", ""),
 			MSG91OTPTemplateID: p.str("MSG91_OTP_TEMPLATE_ID", ""),

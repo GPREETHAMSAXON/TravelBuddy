@@ -80,12 +80,15 @@ class RemoteContent<T> {
         'order': 'created_at.asc',
       },
     },
-    (tables) => MapContent.fromJson(
-      tags: tables[0],
-      places: tables[1],
-      hotels: tables[2],
-      imageBase: mediaBase,
-    ),
+    // Until the admin panel has places, the built-in ones stay on the map.
+    (tables) => tables[1].isEmpty && tables[2].isEmpty
+        ? null
+        : MapContent.fromJson(
+            tags: tables[0],
+            places: tables[1],
+            hotels: tables[2],
+            imageBase: mediaBase,
+          ),
     MapContent.bundled,
   );
 
@@ -101,6 +104,9 @@ class RemoteContent<T> {
       },
     },
     (tables) {
+      // An empty feed (nothing published in the admin panel yet) keeps the
+      // reels built into the app instead of showing a blank screen.
+      if (tables[0].isEmpty) return null;
       final shown = {for (final r in reels.content.value) r.title: r};
       return [
         for (final row in tables[0])

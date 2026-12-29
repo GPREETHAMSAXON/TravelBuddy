@@ -247,7 +247,15 @@ func (d *Dispatcher) booking(ctx context.Context, tx *sql.Tx, outboxID string, p
 // deliver stores each note in the inbox (once per outbox event), sends it
 // live and pushes it.
 func (d *Dispatcher) deliver(ctx context.Context, tx *sql.Tx, outboxID, kind string, notes []note, data map[string]string) error {
-	raw, _ := json.Marshal(data)
+	channel, link, actions := pushStyle(kind, data)
+	stored := map[string]string{}
+	for k, v := range data {
+		stored[k] = v
+	}
+	if link != "" {
+		stored["link"] = link // the bell opens the same screen as the push
+	}
+	raw, _ := json.Marshal(stored)
 	for _, n := range notes {
 		var locale string
 		if err := tx.QueryRowContext(ctx, `SELECT locale FROM identity.users WHERE id = platform.as_uuid($1)`, n.to).Scan(&locale); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -270,11 +278,39 @@ func (d *Dispatcher) deliver(ctx context.Context, tx *sql.Tx, outboxID, kind str
 			map[string]any{"id": id, "kind": kind, "title": title, "body": body, "data": data}); err != nil {
 			return err
 		}
-		if err := d.pushTo(ctx, tx, []string{n.to}, PushMessage{Title: title, Body: body, Data: data}); err != nil {
+		m := PushMessage{Title: title, Body: body, Data: data, ID: id, Channel: channel, Link: link, Actions: actions}
+		if err := d.pushTo(ctx, tx, []string{n.to}, m); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// pushStyle picks the channel, the tap target and the buttons for an event.
+func pushStyle(kind string, data map[string]string) (channel, link string, actions []PushAction) {
+	trip := ""
+	if id := data["bookingId"]; id != "" {
+		trip = "tb://bookings/" + id
+	}
+	view := PushAction{ID: "view", Title: "View trip", Link: trip}
+	switch kind {
+	case "booking.requested":
+		return "bookings", trip, []PushAction{{ID: "view", Title: "Review request", Link: trip}}
+	case "booking.accepted":
+		return "payments", trip, []PushAction{{ID: "pay", Title: "Pay now", Link: trip + "/pay"}, view}
+	case "booking.confirmed", "payment.released", "payment.refund_issued":
+		return "payments", trip, []PushAction{view}
+	case "payment.failed":
+		return "payments", trip, []PushAction{{ID: "retry", Title: "Try again", Link: trip + "/pay"}}
+	case "booking.in_progress", "booking.completed":
+		return "bookings", trip, []PushAction{view, {ID: "chat", Title: "Chat", Link: trip + "/chat"}}
+	case "review.received":
+		return "bookings", trip, nil
+	}
+	if trip == "" {
+		return "bookings", "", nil
+	}
+	return "bookings", trip, []PushAction{view}
 }
 
 // rupees formats paise as ₹1,234 or ₹1,234.50.
@@ -322,6 +358,8 @@ func (d *Dispatcher) money(ctx context.Context, tx *sql.Tx, outboxID, topic stri
 	}
 	var notes []note
 	switch topic {
+	case "payment.failed":
+		notes = []note{{p.TravellerID, "payment_failed", []any{rupees(p.Amount), ref}}}
 	case "payment.refund_issued":
 		notes = []note{{p.TravellerID, "refund", []any{rupees(p.Amount), ref}}}
 	case "payment.released":
@@ -367,8 +405,10 @@ func (d *Dispatcher) chatMessage(ctx context.Context, tx *sql.Tx, payload []byte
 	if utf8.RuneCountInString(body) > 120 {
 		body = string([]rune(body)[:117]) + "..."
 	}
+	link := "tb://chat/" + p.ConversationID
 	return d.pushTo(ctx, tx, recipients, PushMessage{Title: sender, Body: body,
-		Data: map[string]string{"conversationId": p.ConversationID, "kind": "chat.message"}})
+		Data:    map[string]string{"conversationId": p.ConversationID, "kind": "chat.message"},
+		Channel: "chat", Link: link, Actions: []PushAction{{ID: "reply", Title: "Reply", Link: link}}})
 }
 
 // pushTo sends to all the users' devices and forgets dead tokens. Push
@@ -408,6 +448,52 @@ func (d *Dispatcher) pushTo(ctx context.Context, tx *sql.Tx, users []string, m P
 		}
 	}
 	return nil
+}
+
+// Send stores one notification for a user outside any outbox event (offers,
+// campaigns, reminders), shows it live and pushes it. It returns the inbox
+// notification's ID.
+func (d *Dispatcher) Send(ctx context.Context, userID, kind string, m PushMessage) (string, error) {
+	stored := map[string]string{"kind": kind}
+	for k, v := range m.Data {
+		stored[k] = v
+	}
+	if m.Link != "" {
+		stored["link"] = m.Link
+	}
+	if m.Image != "" {
+		stored["image"] = m.Image
+	}
+	if len(m.Actions) > 0 {
+		b, _ := json.Marshal(m.Actions)
+		stored["actions"] = string(b)
+	}
+	raw, _ := json.Marshal(stored)
+	tx, err := d.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var id string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO platform.notifications (user_id, kind, title, body, data)
+		VALUES ($1::uuid, $2, $3, $4, $5::jsonb) RETURNING id::text`,
+		userID, kind, m.Title, m.Body, string(raw)).Scan(&id); err != nil {
+		return "", err
+	}
+	if err := d.realtime.Send(ctx, []string{userID}, "notification",
+		map[string]any{"id": id, "kind": kind, "title": m.Title, "body": m.Body, "data": stored}); err != nil {
+		return "", err
+	}
+	m.ID = id
+	if m.Data == nil {
+		m.Data = map[string]string{}
+	}
+	m.Data["kind"] = kind
+	if err := d.pushTo(ctx, tx, []string{userID}, m); err != nil {
+		return "", err
+	}
+	return id, tx.Commit()
 }
 
 // PushUsers pushes one message to every device of the users, outside any

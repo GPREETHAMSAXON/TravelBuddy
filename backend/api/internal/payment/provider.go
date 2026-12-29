@@ -48,6 +48,8 @@ type GatewayPayment struct {
 	Tax            int64  `json:"tax"`
 	AmountRefunded int64  `json:"amount_refunded"`
 	CreatedAt      int64  `json:"created_at"`
+
+	ErrorDescription string `json:"error_description"` // why a failed payment failed
 }
 
 // GatewayTransfer is a Route transfer.

@@ -50,6 +50,8 @@ var messages = map[string]map[string]string{
 	"notify.completed_buddy.body":      {"en": "Your trip with %s is complete.", "hi": "%s के साथ आपकी ट्रिप पूरी हुई।", "te": "%s తో మీ ట్రిప్ పూర్తయింది."},
 	"notify.disputed.title":            {"en": "Problem reported", "hi": "समस्या दर्ज हुई", "te": "సమస్య నమోదైంది"},
 	"notify.disputed.body":             {"en": "A problem was reported on trip %s. Support will contact you.", "hi": "ट्रिप %s पर एक समस्या दर्ज की गई है। सपोर्ट टीम आपसे संपर्क करेगी।", "te": "ట్రిప్ %s పై సమస్య నమోదైంది. సపోర్ట్ బృందం మిమ్మల్ని సంప్రదిస్తుంది."},
+	"notify.payment_failed.title":      {"en": "Payment didn't go through", "hi": "भुगतान नहीं हो पाया", "te": "చెల్లింపు జరగలేదు"},
+	"notify.payment_failed.body":       {"en": "%s for trip %s was not charged. Tap to try again before the request expires.", "hi": "ट्रिप %[2]s के लिए %[1]s नहीं कटे। अनुरोध खत्म होने से पहले फिर से कोशिश करें।", "te": "ట్రిప్ %[2]s కోసం %[1]s చెల్లింపు జరగలేదు. అభ్యర్థన ముగిసేలోపు మళ్ళీ ప్రయత్నించండి."},
 	"notify.refund.title":              {"en": "Refund issued", "hi": "रिफ़ंड भेजा गया", "te": "రీఫండ్ పంపబడింది"},
 	"notify.refund.body":               {"en": "%s for trip %s is on its way back to you. Banks take 5 to 7 working days.", "hi": "ट्रिप %[2]s के %[1]s आपको वापस भेजे जा रहे हैं। बैंक में 5 से 7 कार्यदिवस लगते हैं।", "te": "ట్రిప్ %[2]s కు చెందిన %[1]s మీకు తిరిగి వస్తోంది. బ్యాంకుకు 5 నుండి 7 పని దినాలు పడుతుంది."},
 	"notify.payout.title":              {"en": "Payout released", "hi": "भुगतान जारी", "te": "చెల్లింపు విడుదలైంది"},

@@ -7,6 +7,9 @@ export type SectionKey =
   | 'Hotels'
   | 'Reels'
   | 'App Content'
+  | 'Campaigns'
+  | 'Offers'
+  | 'Meal-time ideas'
   | 'Bookings & Trips'
   | 'Live Trip Monitoring'
   | 'SOS & Emergency'
@@ -23,6 +26,9 @@ export const sectionIntro: Record<Exclude<SectionKey, 'Dashboard' | 'Live Trip M
   Hotels: { eyebrow: 'Places to stay', description: 'Add hotels to the map in the app, with photos, prices and contact details.' },
   Reels: { eyebrow: 'Mobile app', description: 'Add and edit the short videos travellers swipe through in the app.' },
   'App Content': { eyebrow: 'Mobile app', description: 'Change the banners, cards, images and headings travellers see in the app. The app picks up changes by itself.' },
+  Campaigns: { eyebrow: 'Notifications', description: 'Write a push notification with a picture and buttons, choose who gets it, and send it now or at a set time.' },
+  Offers: { eyebrow: 'Notifications', description: 'Discounts and deals. Live offers go out in the breakfast, lunch, snacks and dinner notifications.' },
+  'Meal-time ideas': { eyebrow: 'Notifications', description: 'Personal picks sent to travellers at meal times: a live offer, a place on their wishlist, or a featured destination.' },
   'Bookings & Trips': { eyebrow: 'Travel operations', description: 'See the trips travellers have booked and the travel plans they saved in the app.' },
   'SOS & Emergency': { eyebrow: 'Safety center', description: 'Resolve safety alerts with clarity and keep a calm record of every response.' },
   'Reviews & Feedback': { eyebrow: 'Voice of the community', description: 'Spot patterns in traveller feedback and celebrate the experiences people remember.' },

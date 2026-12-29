@@ -44,6 +44,18 @@ class AuthApi {
     );
   }
 
+  /// Phone verification through Firebase: [idToken] is what Firebase
+  /// Authentication returned after the SMS code. purpose: verify_phone
+  /// (signed in) or login_phone. Same reply as [verifyCode].
+  Future<({User? user, AuthResponse? auth})> firebasePhone(String purpose, String idToken) async {
+    final j = _map(await _api.post('/v1/auth/phone/firebase',
+        auth: purpose != 'login_phone', body: {'purpose': purpose, 'idToken': idToken}));
+    return (
+      user: j['user'] is Map ? User.fromJson(_map(j['user'])) : null,
+      auth: j['auth'] is Map ? AuthResponse.fromJson(_map(j['auth'])) : null,
+    );
+  }
+
   Future<CodeChallenge> forgotPassword(String identifier) async => CodeChallenge.fromJson(
       _map(await _api.post('/v1/auth/password/forgot', auth: false, body: {'identifier': identifier})));
 

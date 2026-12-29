@@ -20,6 +20,7 @@ import (
 	"travelbuddy/api/internal/availability"
 	"travelbuddy/api/internal/booking"
 	"travelbuddy/api/internal/catalog"
+	"travelbuddy/api/internal/engage"
 	"travelbuddy/api/internal/identity"
 	"travelbuddy/api/internal/matching"
 	"travelbuddy/api/internal/media"
@@ -67,6 +68,7 @@ func RouteOnlyModules() []server.Module {
 		partner.NewModule(nil, v),
 		privacy.NewModule(nil, v, httpx.NewMemoryLimiter(1, 1)),
 		notification.NewInbox(nil, v),
+		engage.NewModule(nil, v),
 		realtime.NewHub(context.Background(), pubsub.NewLocal(), v, slog.Default()),
 	}
 }
@@ -228,6 +230,7 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		TermsVersion:    ac.TermsVersion,
 		PrivacyVersion:  ac.PrivacyVersion,
 	}, signer, identity.NewGoogleVerifier(ac.GoogleClientIDs, identity.GoogleCertsURL), sms, email, log)
+	svc.UseFirebase(identity.NewFirebaseVerifier(ac.FirebaseProjectID, identity.FirebaseCertsURL))
 
 	// About 12 attempts a minute per IP on password and code endpoints.
 	authLimiter := httpx.NewMemoryLimiter(cfg.AuthRateRPS, cfg.AuthRateBurst)
@@ -338,7 +341,9 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		return err
 	}
 
+	notices := engage.NewEngine(pool, dispatcher, contentBase, log)
 	if opt.Context != nil && cfg.Live.BackgroundJobs {
+		go notices.Run(ctx)
 		go dispatcher.Run(ctx)
 		go runTimers(ctx, engine, dispatcher, log)
 		go runMoney(ctx, moneyWork, pay, moneyKick, log)
@@ -402,6 +407,9 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		opt.Out.Recs = recs
 	}
 
+	panelModule := panel.NewModule(pool, verifier, contentStore, contentBase)
+	panelModule.UseEngage(notices)
+
 	partners, err := Partners(cfg, pool, places, tools, log)
 	if err != nil {
 		return nil, err
@@ -414,7 +422,8 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		availability.NewModule(avail, verifier),
 		verification.NewModule(kyc, verifier),
 		catalog.NewModule(places, verifier, matcher.SearchFunc()),
-		panel.NewModule(pool, verifier, contentStore, contentBase),
+		panelModule,
+		engage.NewModule(pool, verifier),
 		matching.NewModule(matcher, verifier),
 		bookings,
 		messaging.NewModule(chat, verifier, dispatcher),
@@ -662,7 +671,12 @@ type sosNotifier struct {
 }
 
 func (n sosNotifier) Push(ctx context.Context, users []string, title, body string, data map[string]string) error {
-	return n.d.PushUsers(ctx, users, notification.PushMessage{Title: title, Body: body, Data: data})
+	link := ""
+	if id := data["incidentId"]; id != "" {
+		link = "tb://sos/" + id
+	}
+	return n.d.PushUsers(ctx, users, notification.PushMessage{Title: title, Body: body, Data: data,
+		Channel: "safety", Link: link, Actions: []notification.PushAction{{ID: "open", Title: "Open", Link: link}}})
 }
 
 func (n sosNotifier) Live(ctx context.Context, users []string, kind string, data any) error {

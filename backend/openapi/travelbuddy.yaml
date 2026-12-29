@@ -318,6 +318,43 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /v1/auth/phone/firebase:
+    post:
+      tags: [auth]
+      operationId: firebasePhone
+      summary: Verify a phone or sign in with it, using a Firebase phone ID token
+      description: |
+        Google sends the SMS code through Firebase Authentication on the
+        phone; the app sends back the ID token it received. `verify_phone`
+        (bearer token needed) sets the account's phone and returns the
+        updated `user`; `login_phone` returns `auth` tokens, or 404
+        `no-account` when no account has that number. 501 when the server
+        has no Firebase project (use /v1/auth/otp/send instead).
+      security: [{}, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, idToken]
+              properties:
+                purpose: { type: string, enum: [verify_phone, login_phone] }
+                idToken: { type: string, maxLength: 8192 }
+      responses:
+        "200":
+          description: Phone verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerifyCodeResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "501": { description: Firebase phone sign-in is not configured. }
+
   /v1/auth/password/forgot:
     post:
       tags: [auth]
@@ -3356,6 +3393,59 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
+  /v1/notifications/{notificationId}/opened:
+    post:
+      tags: [notifications]
+      operationId: notificationOpened
+      summary: Record that a notification was opened, and which button was tapped
+      description: Marks it read. For offers and campaigns the open and the button count in the results.
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action: { type: string, pattern: "^[a-z_]{1,24}$", description: "The button's id, e.g. view or later" }
+      responses:
+        "204": { description: Recorded. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /v1/me/notification-preferences:
+    get:
+      tags: [notifications]
+      operationId: getNotificationPreferences
+      summary: What the user wants to be notified about
+      description: Bookings, payments and SOS are always sent and are not listed.
+      responses:
+        "200":
+          description: Preferences (defaults when never set).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [notifications]
+      operationId: putNotificationPreferences
+      summary: Replace the notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreferences" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   /v1/ws:
     get:
       tags: [live]
@@ -3370,6 +3460,191 @@ paths:
   # served by internal/panel. Replies keep the panel's own shapes (rows with
   # snake_case keys; lists {rows,total,page,pageSize}; errors
   # {error:{code,message,fields}}), documented in content-admin/docs.
+  /v1/panel/offers:
+    get:
+      tags: [panel]
+      operationId: panelGetOffers
+      summary: Admin panel GET /offers
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostOffers
+      summary: Admin panel POST /offers
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/offers/images:
+    post:
+      tags: [panel]
+      operationId: panelPostOffersImages
+      summary: Admin panel POST /offers/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/offers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetOffersId
+      summary: Admin panel GET /offers/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchOffersId
+      summary: Admin panel PATCH /offers/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteOffersId
+      summary: Admin panel DELETE /offers/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns:
+    get:
+      tags: [panel]
+      operationId: panelGetCampaigns
+      summary: Admin panel GET /campaigns
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostCampaigns
+      summary: Admin panel POST /campaigns
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/images:
+    post:
+      tags: [panel]
+      operationId: panelPostCampaignsImages
+      summary: Admin panel POST /campaigns/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/audience:
+    post:
+      tags: [panel]
+      operationId: panelPostCampaignsAudience
+      summary: Admin panel POST /campaigns/audience
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetCampaignsId
+      summary: Admin panel GET /campaigns/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchCampaignsId
+      summary: Admin panel PATCH /campaigns/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteCampaignsId
+      summary: Admin panel DELETE /campaigns/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/{id}/schedule:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostCampaignsIdSchedule
+      summary: Admin panel POST /campaigns/{id}/schedule
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostCampaignsIdCancel
+      summary: Admin panel POST /campaigns/{id}/cancel
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/campaigns/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostCampaignsIdTest
+      summary: Admin panel POST /campaigns/{id}/test
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/engagement:
+    get:
+      tags: [panel]
+      operationId: panelGetEngagement
+      summary: Admin panel GET /engagement
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchEngagement
+      summary: Admin panel PATCH /engagement
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/panel/me:
     get:
       tags: [panel]
@@ -4128,6 +4403,16 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
 
   schemas:
+    NotificationPreferences:
+      type: object
+      required: [chat, reminders, offers, mealIdeas, quietStart, quietEnd]
+      properties:
+        chat: { type: boolean }
+        reminders: { type: boolean, description: "Trip tomorrow, trip in an hour" }
+        offers: { type: boolean, description: "Discounts and campaigns" }
+        mealIdeas: { type: boolean, description: "Breakfast, lunch, snacks and dinner ideas" }
+        quietStart: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", description: "India time; nothing optional is sent in the quiet hours" }
+        quietEnd: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", description: "Equal to quietStart means no quiet hours" }
     AdminUser:
       type: object
       required: [id, displayName, email, phone, roles, status, badges, createdAt]

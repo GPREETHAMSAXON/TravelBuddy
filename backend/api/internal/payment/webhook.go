@@ -80,6 +80,21 @@ func (s *Service) HandleWebhook(ctx context.Context, eventID string, body []byte
 			return err
 		case w.Event == "payment.failed":
 			s.log.Info("payment attempt failed", "payment", p.ID, "order", p.OrderID)
+			// Tell the traveller, so they can try again before the request expires.
+			var bookingID, travellerID string
+			err := tx.QueryRowContext(ctx, `
+				SELECT o.booking_id::text, b.traveller_id::text
+				FROM payment.orders o JOIN booking.bookings b ON b.id = o.booking_id
+				WHERE o.provider_order_id = $1 AND o.status = 'created'`, p.OrderID).Scan(&bookingID, &travellerID)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return outbox(ctx, tx, "payment.failed", bookingID, map[string]any{
+				"bookingId": bookingID, "travellerId": travellerID, "amount": p.Amount, "reason": p.ErrorDescription,
+			})
 		}
 		return nil
 	})

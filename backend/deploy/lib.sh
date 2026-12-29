@@ -11,7 +11,8 @@ getval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*
 setval() {
   local key="$1" val="$2" tmp
   tmp="$(mktemp)"
-  awk -v k="$key" -v v="$val" 'BEGIN{done=0}
+  # The value goes through the environment: awk -v would turn \n into a newline.
+  TB_VAL="$val" awk -v k="$key" 'BEGIN{done=0; v=ENVIRON["TB_VAL"]}
     $0 ~ "^"k"=" {print k"="v; done=1; next} {print}
     END{if(!done) print k"="v}' .env > "$tmp"
   cat "$tmp" > .env && rm -f "$tmp"

@@ -26,6 +26,56 @@ type PushMessage struct {
 	Title string
 	Body  string
 	Data  map[string]string // read by the app when tapped, e.g. bookingId
+
+	// Channel is the Android notification channel: bookings, payments,
+	// chat, safety, offers or reminders (default bookings).
+	Channel string
+	Image   string       // https URL of a large picture
+	Link    string       // where a tap opens, e.g. tb://bookings/<id>
+	Actions []PushAction // up to three buttons
+	ID      string       // inbox notification id, for read and open tracking
+}
+
+// PushAction is a button on a notification.
+type PushAction struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Link  string `json:"link,omitempty"`
+}
+
+// Channels the app creates; anything else is sent as bookings.
+var pushChannels = map[string]bool{"bookings": true, "payments": true, "chat": true, "safety": true, "offers": true, "reminders": true}
+
+// fcmData is the data payload: the caller's data plus the display fields,
+// so the app draws the notification itself (pictures, buttons, channels).
+func fcmData(m PushMessage) map[string]string {
+	d := make(map[string]string, len(m.Data)+7)
+	for k, v := range m.Data {
+		d[k] = v
+	}
+	ch := m.Channel
+	if !pushChannels[ch] {
+		ch = "bookings"
+	}
+	d["tb_title"], d["tb_body"], d["tb_channel"] = m.Title, m.Body, ch
+	if m.Image != "" {
+		d["tb_image"] = m.Image
+	}
+	if m.Link != "" {
+		d["tb_link"] = m.Link
+	}
+	if m.ID != "" {
+		d["tb_id"] = m.ID
+	}
+	if len(m.Actions) > 0 {
+		a := m.Actions
+		if len(a) > 3 {
+			a = a[:3]
+		}
+		b, _ := json.Marshal(a)
+		d["tb_actions"] = string(b)
+	}
+	return d
 }
 
 // Push sends notifications to device tokens. It returns the tokens the
@@ -39,7 +89,7 @@ type LogPush struct{ Log *slog.Logger }
 
 // Send implements Push.
 func (l LogPush) Send(_ context.Context, tokens []string, m PushMessage) ([]string, error) {
-	l.Log.Info("DEV PUSH", "devices", len(tokens), "title", m.Title, "body", m.Body, "data", m.Data)
+	l.Log.Info("DEV PUSH", "devices", len(tokens), "title", m.Title, "body", m.Body, "data", fcmData(m))
 	return nil, nil
 }
 
@@ -141,12 +191,16 @@ func (f *FCM) Send(ctx context.Context, tokens []string, m PushMessage) ([]strin
 	var dead []string
 	var firstErr error
 	for _, device := range tokens {
+		// Android gets data only and draws the notification in the app;
+		// iOS shows the alert itself.
 		body, _ := json.Marshal(map[string]any{"message": map[string]any{
-			"token":        device,
-			"notification": map[string]string{"title": m.Title, "body": m.Body},
-			"data":         m.Data,
-			"android":      map[string]any{"priority": "high"},
-			"apns":         map[string]any{"payload": map[string]any{"aps": map[string]any{"sound": "default"}}},
+			"token":   device,
+			"data":    fcmData(m),
+			"android": map[string]any{"priority": "high", "ttl": "86400s"},
+			"apns": map[string]any{"payload": map[string]any{"aps": map[string]any{
+				"alert": map[string]string{"title": m.Title, "body": m.Body},
+				"sound": "default", "mutable-content": 1,
+			}}},
 		}})
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost,
 			f.sendBase+"/v1/projects/"+url.PathEscape(f.projectID)+"/messages:send", bytes.NewReader(body))

@@ -37,6 +37,7 @@ func (m *Module) Register(rt *httpx.Router) {
 	rt.Handle(http.MethodPost, "/v1/auth/google", strict(http.HandlerFunc(m.googleSignIn)))
 	rt.Handle(http.MethodPost, "/v1/auth/otp/send", strict(optional(http.HandlerFunc(m.sendCode))))
 	rt.Handle(http.MethodPost, "/v1/auth/otp/verify", strict(optional(http.HandlerFunc(m.verifyCode))))
+	rt.Handle(http.MethodPost, "/v1/auth/phone/firebase", strict(optional(http.HandlerFunc(m.firebasePhone))))
 	rt.Handle(http.MethodPost, "/v1/auth/password/forgot", strict(http.HandlerFunc(m.forgotPassword)))
 	rt.Handle(http.MethodPost, "/v1/auth/password/reset", strict(http.HandlerFunc(m.resetPassword)))
 	rt.Handle(http.MethodPost, "/v1/auth/refresh", http.HandlerFunc(m.refresh))
@@ -163,6 +164,11 @@ type googleBody struct {
 type sendCodeBody struct {
 	Purpose     string `json:"purpose"`
 	Destination string `json:"destination"`
+}
+
+type firebasePhoneBody struct {
+	Purpose string `json:"purpose"`
+	IDToken string `json:"idToken"`
 }
 
 type verifyCodeBody struct {
@@ -379,6 +385,24 @@ func (m *Module) verifyCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := m.svc.VerifyCode(r.Context(), caller(r), b.ChallengeID, b.Code, meta(r))
+	if err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	noStore(w)
+	if res.Auth != nil {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"auth": toAuthJSON(*res.Auth)})
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"user": toUserJSON(*res.User)})
+}
+
+func (m *Module) firebasePhone(w http.ResponseWriter, r *http.Request) {
+	var b firebasePhoneBody
+	if !decode(w, r, &b) {
+		return
+	}
+	res, err := m.svc.FirebasePhone(r.Context(), caller(r), b.Purpose, b.IDToken, meta(r))
 	if err != nil {
 		m.fail(w, r, err)
 		return

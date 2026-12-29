@@ -15,6 +15,7 @@ import { Dashboard, ReportsSection } from '@/sections/DashboardSection';
 import DestinationsSection from '@/sections/DestinationsSection';
 import HotelsSection from '@/sections/HotelsSection';
 import LiveTripsSection from '@/sections/LiveTripsSection';
+import { CampaignsSection, MealIdeasSection, OffersSection } from '@/sections/NotificationsSection';
 import { SettingsSection, UnconnectedSection } from '@/sections/OtherSections';
 import ReelsSection from '@/sections/ReelsSection';
 import RequestsSection from '@/sections/RequestsSection';
@@ -120,6 +121,9 @@ function Section({ section, email, onNavigate, ...props }: SectionProps & { sect
     case 'Hotels': return <HotelsSection {...props} />;
     case 'Reels': return <ReelsSection />;
     case 'App Content': return <AppContentSection />;
+    case 'Campaigns': return <CampaignsSection {...props} />;
+    case 'Offers': return <OffersSection {...props} />;
+    case 'Meal-time ideas': return <MealIdeasSection />;
     case 'Bookings & Trips': return <BookingsSection {...props} />;
     case 'Live Trip Monitoring': return <LiveTripsSection />;
     case 'SOS & Emergency': return <SosSection {...props} />;

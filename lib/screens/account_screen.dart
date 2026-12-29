@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api_error.dart';
+import 'bookings/notification_settings_screen.dart';
 import '../session/session.dart';
 import '../api/config.dart';
 import '../l10n/app_locale.dart';
@@ -241,6 +242,9 @@ class _AccountScreenState extends State<AccountScreen> {
           onTap: _pickLanguage,
         ),
         const Divider(height: 32),
+        tile(Icons.notifications_outlined, 'Notifications',
+            subtitle: 'Messages, reminders, meal-time ideas, offers, quiet hours',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationSettingsScreen()))),
         tile(Icons.description_outlined, tr('terms'), onTap: () => _open(Uri.parse(AppConfig.termsUrl))),
         tile(Icons.privacy_tip_outlined, tr('privacy'), onTap: () => _open(Uri.parse(AppConfig.privacyUrl))),
         tile(

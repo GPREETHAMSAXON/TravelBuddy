@@ -34,6 +34,7 @@ type Module struct {
 	verifier   *auth.Verifier
 	store      Storage
 	publicBase string // URL of the content bucket; objects are <publicBase>/<path>
+	engage     Engager
 }
 
 // NewModule returns the panel module. publicBase has no trailing slash.
@@ -54,6 +55,7 @@ func (m *Module) Register(rt *httpx.Router) {
 	h := func(method, path string, f http.HandlerFunc) { rt.Handle(method, "/v1/panel"+path, admin(f)) }
 
 	h(http.MethodGet, "/me", m.me)
+	m.registerEngage(h)
 
 	dest := crud{t: destinationsTable, decorate: m.withImages, files: imageFiles}
 	hotel := crud{t: hotelsTable, decorate: m.withImages, files: imageFiles}

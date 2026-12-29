@@ -322,6 +322,75 @@ export interface DashboardData {
   topDestinations: { id: string; name: string; image_url: string | null; requests: number }[];
 }
 
+export type MealSlot = 'breakfast' | 'lunch' | 'snacks' | 'dinner';
+
+/** A discount or deal for meal-time notifications and campaigns. */
+export interface Offer {
+  id: string;
+  title: string;
+  body: string;
+  discount_label: string | null;
+  code: string | null;
+  image_path: string | null;
+  image_url: string | null;
+  link: string | null;
+  city: string | null;
+  slots: MealSlot[];
+  starts_at: string | null;
+  ends_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationButtonDef {
+  id: string;
+  title: string;
+  link?: string;
+}
+
+export interface Audience {
+  roles?: ('traveller' | 'buddy')[];
+  locales?: ('en' | 'hi' | 'te')[];
+  interests?: string[];
+  hasWishlist?: boolean;
+  joinedWithinDays?: number;
+  noTripForDays?: number;
+}
+
+export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
+
+/** A push notification sent to an audience, now or later. */
+export interface Campaign {
+  id: string;
+  title: string;
+  body: string;
+  category: 'offers' | 'announcement';
+  image_path: string | null;
+  image_url: string | null;
+  link: string | null;
+  actions: NotificationButtonDef[];
+  audience: Audience;
+  offer_id: string | null;
+  status: CampaignStatus;
+  send_at: string | null;
+  sent_at: string | null;
+  targeted: number;
+  created_at: string;
+  stats?: { sent: number; opened: number; tapped: number };
+}
+
+/** How meal-time ideas run, and today's results. */
+export interface Engagement {
+  meal_ideas: boolean;
+  slots: Record<MealSlot, string>;
+  daily_cap: number;
+  updated_at: string;
+  today: { kind: 'meal' | 'campaign' | 'reminder'; sent: number; opened: number; tapped: number }[];
+  users_with_phones: number;
+  opted_out: number;
+}
+
 export interface Page<T> {
   rows: T[];
   total: number;
@@ -408,6 +477,8 @@ export const api = {
   uploadReelImage: (file: File) => uploadImage('/reels/images', file),
   uploadReelVideo,
   uploadContentImage: (file: File) => uploadImage('/content/images', file),
+  uploadOfferImage: (file: File) => uploadImage('/offers/images', file),
+  uploadCampaignImage: (file: File) => uploadImage('/campaigns/images', file),
 };
 
 export const errorMessage = (error: unknown) =>
