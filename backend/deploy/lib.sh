@@ -1,0 +1,95 @@
+# Shared steps for setup.sh and update.sh. Source it from backend/deploy:
+#   . ./lib.sh
+# Needs: getval (reads .env) and COMPOSE (the compose command array).
+
+say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
+
+getval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*$//'; }
+
+# setval KEY VALUE: set KEY=VALUE in .env (values may contain / + =).
+setval() {
+  local key="$1" val="$2" tmp
+  tmp="$(mktemp)"
+  awk -v k="$key" -v v="$val" 'BEGIN{done=0}
+    $0 ~ "^"k"=" {print k"="v; done=1; next} {print}
+    END{if(!done) print k"="v}' .env > "$tmp"
+  cat "$tmp" > .env && rm -f "$tmp"
+}
+
+# Settings added after the first setup: fill them in from what's there.
+ensure_env() {
+  local api; api="$(getval API_HOST)"
+  [ -n "$(getval PANEL_HOST)" ] || setval PANEL_HOST "panel.${api#api.}"
+  [ -n "$(getval CONTENT_S3_BUCKET)" ] || setval CONTENT_S3_BUCKET travelbuddy-content
+}
+
+# s3.json: the API's key, and read-only access for everyone to the content
+# bucket (photos and videos the app shows). Prints "changed" if it changed.
+write_s3_json() {
+  local tmp; tmp="$(mktemp)"
+  cat > "$tmp" <<JSON
+{
+  "identities": [
+    {
+      "name": "travelbuddy-api",
+      "credentials": [
+        { "accessKey": "$(getval S3_ACCESS_KEY_ID)", "secretKey": "$(getval S3_SECRET_ACCESS_KEY)" }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    },
+    {
+      "name": "anonymous",
+      "actions": ["Read:$(getval CONTENT_S3_BUCKET)"]
+    }
+  ]
+}
+JSON
+  if ! cmp -s "$tmp" s3.json 2>/dev/null; then
+    cat "$tmp" > s3.json
+    echo changed
+  fi
+  rm -f "$tmp"
+  chmod 644 s3.json
+}
+
+# The backend's console (admin-dist/) and the admin panel (panel-dist/),
+# built in a Node container and served by Caddy.
+build_frontends() {
+  local backend repo
+  backend="$(cd .. && pwd)"
+  repo="$(cd ../.. && pwd)"
+  say "Building the backend console"
+  sudo docker run --rm -v "$backend":/w -w /w/admin -e HOME=/tmp \
+    --user "$(id -u):$(id -g)" node:22-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
+  rm -rf admin-dist && cp -r ../admin/dist admin-dist
+  printf '{ "apiBaseUrl": "https://%s" }\n' "$(getval API_HOST)" > admin-dist/config.json
+
+  if [ -f "$repo/content-admin/package.json" ]; then
+    say "Building the admin panel"
+    sudo docker run --rm -v "$repo/content-admin":/w -w /w -e HOME=/tmp \
+      --user "$(id -u):$(id -g)" node:22-alpine sh -c "npm ci --no-audit --no-fund && npx vite build"
+    rm -rf panel-dist && cp -r "$repo/content-admin/dist" panel-dist
+  else
+    echo "  content-admin/ is not here; skipping the panel"
+    mkdir -p panel-dist
+  fi
+}
+
+# Creates any missing bucket (media, identity documents, content).
+ensure_buckets() {
+  say "Checking storage buckets"
+  local b i out
+  for b in "$(getval S3_BUCKET)" "$(getval KYC_S3_BUCKET)" "$(getval CONTENT_S3_BUCKET)"; do
+    for i in $(seq 1 15); do
+      out="$(sudo docker run --rm --network travelbuddy-prod_default \
+        -e AWS_ACCESS_KEY_ID="$(getval S3_ACCESS_KEY_ID)" \
+        -e AWS_SECRET_ACCESS_KEY="$(getval S3_SECRET_ACCESS_KEY)" \
+        -e AWS_DEFAULT_REGION=ap-south-1 \
+        amazon/aws-cli --endpoint-url http://seaweedfs:8333 s3 mb "s3://$b" 2>&1)" && { echo "  created $b"; break; }
+      if echo "$out" | grep -qi "BucketAlreadyExists\|BucketAlreadyOwnedByYou"; then echo "  $b exists"; break; fi
+      [ "$i" = 15 ] && die "could not create bucket $b: $out"
+      sleep 3 # SeaweedFS is still starting
+    done
+  done
+}

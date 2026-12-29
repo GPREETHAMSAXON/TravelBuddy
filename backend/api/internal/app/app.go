@@ -25,6 +25,7 @@ import (
 	"travelbuddy/api/internal/media"
 	"travelbuddy/api/internal/messaging"
 	"travelbuddy/api/internal/notification"
+	"travelbuddy/api/internal/panel"
 	"travelbuddy/api/internal/partner"
 	"travelbuddy/api/internal/payment"
 	"travelbuddy/api/internal/platform/auth"
@@ -54,6 +55,7 @@ func RouteOnlyModules() []server.Module {
 		availability.NewModule(nil, v),
 		verification.NewModule(nil, v),
 		catalog.NewModule(nil, v, nil),
+		panel.NewModule(nil, v, nil, ""),
 		matching.NewModule(nil, v),
 		booking.NewModule(nil, nil, nil, v),
 		messaging.NewModule(nil, v, nil),
@@ -236,6 +238,12 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		return nil, err
 	}
 
+	// The admin panel's photos and videos, readable by anyone.
+	contentStore, contentBase, err := ContentStore(cfg, log)
+	if err != nil {
+		return nil, err
+	}
+
 	avail := availability.NewService(pool)
 	profiles := profile.NewService(pool, files, accountsAdapter{svc}, avail)
 	// Account deletion also erases profiles, contacts, assistant chats and
@@ -406,6 +414,7 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 		availability.NewModule(avail, verifier),
 		verification.NewModule(kyc, verifier),
 		catalog.NewModule(places, verifier, matcher.SearchFunc()),
+		panel.NewModule(pool, verifier, contentStore, contentBase),
 		matching.NewModule(matcher, verifier),
 		bookings,
 		messaging.NewModule(chat, verifier, dispatcher),
@@ -483,6 +492,51 @@ func Media(cfg config.Config, pool *sql.DB, log *slog.Logger) (*media.Media, err
 		}
 	}
 	return media.New(pool, store, kycStore, mc.PublicBaseURL), nil
+}
+
+// ContentStore is the public bucket for the admin panel's photos and videos
+// (destinations, hotels, reels, home banners), and the base URL its objects
+// are served from. Locally it creates the bucket.
+func ContentStore(cfg config.Config, log *slog.Logger) (*media.S3, string, error) {
+	mc := cfg.Media
+	creds, err := media.CredentialsFromEnv(mc.AccessKeyID, mc.SecretKey)
+	if err != nil {
+		return nil, "", err
+	}
+	store := &media.S3{
+		Endpoint: mc.Endpoint, PublicEndpoint: mc.PublicEndpoint, Region: mc.Region,
+		Bucket: mc.ContentBucket, PathStyle: mc.PathStyle, Credentials: creds,
+	}
+	if cfg.Env == config.EnvLocal {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := store.EnsureBucket(ctx); err != nil {
+			log.Warn("could not create the local content bucket; panel uploads will fail", "bucket", store.Bucket, "error", err)
+		}
+		cancel()
+	}
+	return store, ContentBaseURL(mc), nil
+}
+
+// ContentBaseURL is where objects of the content bucket can be read:
+// CONTENT_PUBLIC_BASE_URL, else the bucket's address on the public S3
+// endpoint.
+func ContentBaseURL(mc config.MediaConfig) string {
+	if mc.ContentPublicBaseURL != "" {
+		return strings.TrimRight(mc.ContentPublicBaseURL, "/")
+	}
+	ep := mc.PublicEndpoint
+	if ep == "" {
+		ep = mc.Endpoint
+	}
+	ep = strings.TrimRight(ep, "/")
+	if mc.PathStyle {
+		return ep + "/" + mc.ContentBucket
+	}
+	scheme, host, ok := strings.Cut(ep, "://")
+	if !ok {
+		return ep + "/" + mc.ContentBucket
+	}
+	return scheme + "://" + mc.ContentBucket + "." + host
 }
 
 // Purger builds just enough of the verification module to purge old

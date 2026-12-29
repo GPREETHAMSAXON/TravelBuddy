@@ -179,6 +179,11 @@ type MediaConfig struct {
 	AccessKeyID    string // local only; in AWS the ECS task role is used
 	SecretKey      string
 	PublicBaseURL  string // CDN base for processed files; empty = presigned links
+
+	// Content (admin panel): a bucket anyone may read, holding the photos
+	// and videos of destinations, hotels, reels and home banners.
+	ContentBucket        string
+	ContentPublicBaseURL string // base URL of objects in it; empty = <S3_PUBLIC_ENDPOINT or S3_ENDPOINT>/<bucket>
 }
 
 // AuthConfig holds identity settings (Phase 1).
@@ -285,6 +290,9 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		AccessKeyID:    p.str("S3_ACCESS_KEY_ID", ""),
 		SecretKey:      p.str("S3_SECRET_ACCESS_KEY", ""),
 		PublicBaseURL:  p.str("MEDIA_PUBLIC_BASE_URL", ""),
+
+		ContentBucket:        p.str("CONTENT_S3_BUCKET", "travelbuddy-content"),
+		ContentPublicBaseURL: p.str("CONTENT_PUBLIC_BASE_URL", ""),
 	}
 
 	cfg.KYC = KYCConfig{

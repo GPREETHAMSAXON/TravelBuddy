@@ -170,6 +170,23 @@ func (c *S3) Get(ctx context.Context, key string, maxBytes int64) ([]byte, strin
 	return b, res.Header.Get("Content-Type"), nil
 }
 
+// GetPrefix downloads the first n bytes of key (a Range request), for
+// checking what kind of file was uploaded without fetching all of it.
+func (c *S3) GetPrefix(ctx context.Context, key string, n int) ([]byte, error) {
+	res, err := c.do(ctx, http.MethodGet, key, nil, map[string]string{"Range": "bytes=0-" + strconv.Itoa(n-1)})
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return nil, ErrNotFound
+	}
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+		return nil, s3Error(res)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, int64(n)))
+}
+
 // Put uploads body to key.
 func (c *S3) Put(ctx context.Context, key string, body []byte, contentType, cacheControl string) error {
 	h := map[string]string{"Content-Type": contentType}

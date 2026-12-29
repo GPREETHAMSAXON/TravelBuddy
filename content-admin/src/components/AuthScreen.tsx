@@ -1,9 +1,12 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowUpRight, Sparkles } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import QRCode from 'qrcode';
+import { mfa, supabase } from '@/lib/supabase';
 import { BrandMark } from '@/components/BrandMark';
 
 type AuthMode = 'signin' | 'signup';
+// After the password: the code from the authenticator app, or setting it up.
+type MfaStep = null | 'code' | 'enrol' | 'recovery';
 
 export function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -13,12 +16,40 @@ export function AuthScreen() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [mfaStep, setMfaStep] = useState<MfaStep>(null);
+  const [code, setCode] = useState('');
+  const [setup, setSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [qr, setQr] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (setup) void QRCode.toDataURL(setup.otpauthUrl, { width: 200, margin: 1 }).then(setQr);
+  }, [setup]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setLoading(true);
     setError('');
     setMessage('');
+
+    if (mfaStep) {
+      try {
+        if (mfaStep === 'code') {
+          await mfa.verify(code.trim());
+          await mfa.finish();
+        } else if (mfaStep === 'enrol') {
+          const done = await mfa.confirm(code.trim());
+          setRecoveryCodes(done.recoveryCodes);
+          setMfaStep('recovery');
+        } else {
+          await mfa.finish();
+        }
+      } catch (err) {
+        setError((err as Error).message);
+      }
+      setLoading(false);
+      return;
+    }
 
     if (!supabase) {
       setError('Sign-in is temporarily unavailable because the account service is not connected.');
@@ -30,7 +61,17 @@ export function AuthScreen() {
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
 
-    if (result.error) {
+    const mfaCode = (result.error as { code?: string } | null)?.code;
+    if (mfaCode === 'mfa_code') {
+      setMfaStep('code');
+    } else if (mfaCode === 'mfa_enrol') {
+      try {
+        setSetup(await mfa.start());
+        setMfaStep('enrol');
+      } catch (err) {
+        setError((err as Error).message);
+      }
+    } else if (result.error) {
       setError(result.error.message);
     } else if (mode === 'signup' && !result.data.session) {
       setMessage('Your account is ready. Check your inbox to confirm your email, then sign in.');
@@ -63,13 +104,28 @@ export function AuthScreen() {
             </div>
             {!supabase && <p className="mb-5 rounded-xl bg-[#fff5e8] px-4 py-3 text-sm font-medium leading-5 text-[#99601d]">Sign-in is not connected. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env, then restart the app.</p>}
             <form className="space-y-5" onSubmit={handleSubmit}>
-              {mode === 'signup' && <Field label="Full name" value={name} onChange={setName} placeholder="Admin name" type="text" />}
-              <Field label="Email address" value={email} onChange={setEmail} placeholder="you@travelbuddy.com" type="email" />
-              <Field label="Password" value={password} onChange={setPassword} placeholder="At least 6 characters" type="password" />
+              {!mfaStep && mode === 'signup' && <Field label="Full name" value={name} onChange={setName} placeholder="Admin name" type="text" />}
+              {!mfaStep && <Field label="Email address" value={email} onChange={setEmail} placeholder="you@travelbuddy.com" type="email" />}
+              {!mfaStep && <Field label="Password" value={password} onChange={setPassword} placeholder="At least 6 characters" type="password" />}
+              {mfaStep === 'enrol' && setup && (
+                <div className="space-y-3 rounded-2xl border border-[#eadfd5] bg-[#fdfbf9] p-4 text-sm leading-6 text-[#665c54]">
+                  <p>Admins sign in with a second step. Scan this with Google Authenticator (or any authenticator app), then enter the 6-digit code it shows.</p>
+                  {qr && <img src={qr} alt="Authenticator QR code" className="mx-auto h-[200px] w-[200px]" />}
+                  <p className="break-all text-xs">Or enter this key: <code className="font-mono">{setup.secret}</code></p>
+                </div>
+              )}
+              {mfaStep === 'recovery' && (
+                <div className="space-y-2 rounded-2xl border border-[#eadfd5] bg-[#fdfbf9] p-4 text-sm leading-6 text-[#665c54]">
+                  <p className="font-semibold text-[#251e19]">Save these recovery codes somewhere safe.</p>
+                  <p>Each one signs you in once if you lose your phone. They won&apos;t be shown again.</p>
+                  <ul className="grid grid-cols-2 gap-1 font-mono text-xs">{recoveryCodes.map((c) => <li key={c}>{c}</li>)}</ul>
+                </div>
+              )}
+              {(mfaStep === 'code' || mfaStep === 'enrol') && <Field label="Authenticator code" value={code} onChange={setCode} placeholder="123456" type="text" />}
               {error && <p className="rounded-xl bg-[#fff0ee] px-4 py-3 text-sm font-medium leading-5 text-[#b43e32]">{error}</p>}
               {message && <p className="rounded-xl bg-[#edf8ee] px-4 py-3 text-sm font-medium leading-5 text-[#35783d]">{message}</p>}
               <button disabled={loading} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#f47712] text-sm font-bold text-white shadow-[0_12px_24px_rgba(244,119,18,0.22)] transition hover:bg-[#dd6509] disabled:cursor-not-allowed disabled:opacity-60" type="submit">
-                {loading ? 'Please wait...' : mode === 'signin' ? 'Enter dashboard' : 'Create account'}
+                {loading ? 'Please wait...' : mfaStep === 'recovery' ? 'I saved them: open the dashboard' : mfaStep ? 'Verify code' : mode === 'signin' ? 'Enter dashboard' : 'Create account'}
                 {!loading && <ArrowUpRight className="h-4 w-4" />}
               </button>
             </form>

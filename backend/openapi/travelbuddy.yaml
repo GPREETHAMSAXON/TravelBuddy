@@ -3366,6 +3366,638 @@ paths:
         "101": { description: Switching to WebSocket. }
         "426": { description: Not a WebSocket upgrade. }
 
+  # ---- Admin panel (content-admin/): the API of the panel built for Supabase,
+  # served by internal/panel. Replies keep the panel's own shapes (rows with
+  # snake_case keys; lists {rows,total,page,pageSize}; errors
+  # {error:{code,message,fields}}), documented in content-admin/docs.
+  /v1/panel/me:
+    get:
+      tags: [panel]
+      operationId: panelGetMe
+      summary: Admin panel GET /me
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/destinations:
+    get:
+      tags: [panel]
+      operationId: panelGetDestinations
+      summary: Admin panel GET /destinations
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostDestinations
+      summary: Admin panel POST /destinations
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/destinations/images:
+    post:
+      tags: [panel]
+      operationId: panelPostDestinationsImages
+      summary: Admin panel POST /destinations/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/destinations/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetDestinationsId
+      summary: Admin panel GET /destinations/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchDestinationsId
+      summary: Admin panel PATCH /destinations/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteDestinationsId
+      summary: Admin panel DELETE /destinations/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/place-tags:
+    get:
+      tags: [panel]
+      operationId: panelGetPlaceTags
+      summary: Admin panel GET /place-tags
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostPlaceTags
+      summary: Admin panel POST /place-tags
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/place-tags/order:
+    post:
+      tags: [panel]
+      operationId: panelPostPlaceTagsOrder
+      summary: Admin panel POST /place-tags/order
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/place-tags/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [panel]
+      operationId: panelPatchPlaceTagsId
+      summary: Admin panel PATCH /place-tags/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeletePlaceTagsId
+      summary: Admin panel DELETE /place-tags/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/hotels:
+    get:
+      tags: [panel]
+      operationId: panelGetHotels
+      summary: Admin panel GET /hotels
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostHotels
+      summary: Admin panel POST /hotels
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/hotels/images:
+    post:
+      tags: [panel]
+      operationId: panelPostHotelsImages
+      summary: Admin panel POST /hotels/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/hotels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetHotelsId
+      summary: Admin panel GET /hotels/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchHotelsId
+      summary: Admin panel PATCH /hotels/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteHotelsId
+      summary: Admin panel DELETE /hotels/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/reels:
+    get:
+      tags: [panel]
+      operationId: panelGetReels
+      summary: Admin panel GET /reels
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostReels
+      summary: Admin panel POST /reels
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/reels/order:
+    post:
+      tags: [panel]
+      operationId: panelPostReelsOrder
+      summary: Admin panel POST /reels/order
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/reels/images:
+    post:
+      tags: [panel]
+      operationId: panelPostReelsImages
+      summary: Admin panel POST /reels/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/reels/videos:
+    post:
+      tags: [panel]
+      operationId: panelPostReelsVideos
+      summary: Admin panel POST /reels/videos
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/reels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [panel]
+      operationId: panelPatchReelsId
+      summary: Admin panel PATCH /reels/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteReelsId
+      summary: Admin panel DELETE /reels/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/content:
+    get:
+      tags: [panel]
+      operationId: panelGetContent
+      summary: Admin panel GET /content
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostContent
+      summary: Admin panel POST /content
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/content/images:
+    post:
+      tags: [panel]
+      operationId: panelPostContentImages
+      summary: Admin panel POST /content/images
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+          multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/content/order:
+    post:
+      tags: [panel]
+      operationId: panelPostContentOrder
+      summary: Admin panel POST /content/order
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/content/sections:
+    patch:
+      tags: [panel]
+      operationId: panelPatchContentSections
+      summary: Admin panel PATCH /content/sections
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/content/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [panel]
+      operationId: panelPatchContentId
+      summary: Admin panel PATCH /content/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteContentId
+      summary: Admin panel DELETE /content/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/stats:
+    get:
+      tags: [panel]
+      operationId: panelGetStats
+      summary: Admin panel GET /stats
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/dashboard:
+    get:
+      tags: [panel]
+      operationId: panelGetDashboard
+      summary: Admin panel GET /dashboard
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/travel-plans:
+    get:
+      tags: [panel]
+      operationId: panelGetTravelPlans
+      summary: Admin panel GET /travel-plans
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/bookings:
+    get:
+      tags: [panel]
+      operationId: panelGetBookings
+      summary: Admin panel GET /bookings
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/live-trips:
+    get:
+      tags: [panel]
+      operationId: panelGetLiveTrips
+      summary: Admin panel GET /live-trips
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/app-users/sync:
+    post:
+      tags: [panel]
+      operationId: panelPostAppUsersSync
+      summary: Admin panel POST /app-users/sync
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/app-users/unassigned:
+    get:
+      tags: [panel]
+      operationId: panelGetAppUsersUnassigned
+      summary: Admin panel GET /app-users/unassigned
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/app-users/{id}/role:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostAppUsersIdRole
+      summary: Admin panel POST /app-users/{id}/role
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/travellers:
+    get:
+      tags: [panel]
+      operationId: panelGetTravellers
+      summary: Admin panel GET /travellers
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/travellers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetTravellersId
+      summary: Admin panel GET /travellers/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchTravellersId
+      summary: Admin panel PATCH /travellers/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteTravellersId
+      summary: Admin panel DELETE /travellers/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/travellers/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostTravellersIdStatus
+      summary: Admin panel POST /travellers/{id}/status
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/buddies:
+    get:
+      tags: [panel]
+      operationId: panelGetBuddies
+      summary: Admin panel GET /buddies
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostBuddies
+      summary: Admin panel POST /buddies
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/buddies/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetBuddiesId
+      summary: Admin panel GET /buddies/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [panel]
+      operationId: panelPatchBuddiesId
+      summary: Admin panel PATCH /buddies/{id}
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [panel]
+      operationId: panelDeleteBuddiesId
+      summary: Admin panel DELETE /buddies/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/buddies/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostBuddiesIdStatus
+      summary: Admin panel POST /buddies/{id}/status
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/buddies/{id}/verification:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostBuddiesIdVerification
+      summary: Admin panel POST /buddies/{id}/verification
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/requests:
+    get:
+      tags: [panel]
+      operationId: panelGetRequests
+      summary: Admin panel GET /requests
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [panel]
+      operationId: panelPostRequests
+      summary: Admin panel POST /requests
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/requests/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetRequestsId
+      summary: Admin panel GET /requests/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/requests/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostRequestsIdStatus
+      summary: Admin panel POST /requests/{id}/status
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/sos:
+    get:
+      tags: [panel]
+      operationId: panelGetSos
+      summary: Admin panel GET /sos
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/sos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [panel]
+      operationId: panelGetSosId
+      summary: Admin panel GET /sos/{id}
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/panel/sos/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [panel]
+      operationId: panelPostSosIdStatus
+      summary: Admin panel POST /sos/{id}/status
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: "The row or rows, in the panel's shape.", content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/content/{feed}:
+    get:
+      tags: [catalog]
+      operationId: contentFeed
+      summary: Content the app shows (home sections, Explore map, reels), managed in the admin panel
+      security: []
+      parameters:
+        - { name: feed, in: path, required: true, schema: { type: string, enum: [home, map, reels] } }
+      responses:
+        "200":
+          description: Live rows only. tables holds one list per table; base is the URL stored files are under.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [base, tables]
+                properties:
+                  base: { type: string }
+                  tables: { type: array, items: { type: array, items: { type: object, additionalProperties: true } } }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   securitySchemes:
     bearerAuth:

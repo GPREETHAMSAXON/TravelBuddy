@@ -1,4 +1,4 @@
-import { supabase, supabaseUrl, supabaseKey } from '@/lib/supabase';
+import { accessTokenNow, apiBaseUrl, refreshTokens } from '@/lib/supabase';
 import type { BuddyPreference, TravelPlan } from '@/lib/adminData';
 
 export type AccountStatus = 'active' | 'inactive' | 'suspended';
@@ -335,35 +335,36 @@ export class ApiError extends Error {
   }
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  if (!supabase) throw new ApiError('Supabase is not configured.', 0);
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) throw new ApiError('Your session has expired. Sign in again.', 401);
+// The panel's server is the TravelBuddy API (/v1/panel/*, internal/panel in
+// the Go backend), with the same routes and replies as the original
+// Supabase function. A 401 gets one retry with a fresh token.
+async function send<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  const token = await accessTokenNow();
+  if (!token) throw new ApiError('Your session has expired. Sign in again.', 401);
 
   const isForm = body instanceof FormData;
   let response: Response;
   try {
-    response = await fetch(`${supabaseUrl}/functions/v1/admin-api${path}`, {
+    response = await fetch(`${apiBaseUrl}/v1/panel${path}`, {
       method,
       headers: {
-        apikey: supabaseKey ?? '',
-        Authorization: `Bearer ${data.session.access_token}`,
+        Authorization: `Bearer ${token}`,
         ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(
-      'Could not reach the admin API. Check your connection, that the admin-api function is deployed, and that this address is in ADMIN_ALLOWED_ORIGINS.',
-      0,
-    );
+    throw new ApiError('Could not reach the TravelBuddy server. Check your connection and try again.', 0);
   }
 
+  if (response.status === 401 && !retried && (await refreshTokens())) {
+    return send<T>(method, path, body, true);
+  }
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const error = payload?.error;
     throw new ApiError(
-      error?.message ?? payload?.message ?? `The admin API returned an error (${response.status}).`,
+      error?.message ?? payload?.detail ?? payload?.message ?? `The server returned an error (${response.status}).`,
       response.status,
       error?.fields,
     );
@@ -377,14 +378,19 @@ function uploadImage(path: string, file: File) {
   return send<DestinationImage>('POST', path, form);
 }
 
-/** Sends a video straight to storage, using a one-time link from the admin API. Returns its path. */
+/** Sends a video straight to storage, using a one-time link from the server. Returns its path. */
 async function uploadReelVideo(file: File): Promise<string> {
-  const { path, token } = await send<{ path: string; token: string }>('POST', '/reels/videos', {});
-  if (!supabase) throw new ApiError('Supabase is not configured.', 0);
-  const { error } = await supabase.storage.from('reel-media')
-    .uploadToSignedUrl(path, token, file, { contentType: 'video/mp4', cacheControl: '31536000' });
-  if (error) throw new ApiError(`The video could not be uploaded: ${error.message}`, 0);
-  return path;
+  const link = await send<{ path: string; url: string; method: string; headers: Record<string, string> }>(
+    'POST', '/reels/videos', { size: file.size },
+  );
+  let response: Response;
+  try {
+    response = await fetch(link.url, { method: link.method || 'PUT', headers: link.headers, body: file });
+  } catch {
+    throw new ApiError('The video could not be uploaded. Check your connection and try again.', 0);
+  }
+  if (!response.ok) throw new ApiError(`The video could not be uploaded (${response.status}).`, response.status);
+  return link.path;
 }
 
 export const api = {

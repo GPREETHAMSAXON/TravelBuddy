@@ -10,8 +10,6 @@
 #   ANDROID_KEYSTORE_PASSWORD  its password
 #   ANDROID_KEY_ALIAS          the key's alias
 #   ANDROID_KEY_PASSWORD       the key's password
-#   SUPABASE_URL               content admin panel project (reels, map, home
-#   SUPABASE_ANON_KEY          content); optional, built-in content without
 # Repository variable (optional):
 #   API_BASE_URL               the backend; defaults to the AWS server below
 name: Android app
@@ -92,18 +90,13 @@ jobs:
 
       - name: Build APK
         if: github.event_name != 'pull_request'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           BUILD=${{ github.run_number }}
           flutter build apk --release \
             --build-name="1.0.$BUILD" --build-number="$BUILD" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --dart-define=APP_BUILD="$BUILD" \
-            --dart-define=UPDATE_REPO="${{ github.repository }}" \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+            --dart-define=UPDATE_REPO="${{ github.repository }}"
           mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/TravelBuddy.apk
           ls -la build/app/outputs/flutter-apk/
 

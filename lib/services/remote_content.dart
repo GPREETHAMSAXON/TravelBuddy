@@ -7,12 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/home_content.dart';
 import '../models/map_content.dart';
 import '../models/vizag_reels.dart';
-import '../supabase/supabase_config.dart';
+import '../api/config.dart';
 
 /// Content managed in the admin panel.
 ///
 /// The last good copy is kept on the phone, so it still works offline. This
 /// never throws: if loading fails, what is already showing stays.
+///
+/// TravelBuddy: the panel's data now lives in the TravelBuddy backend, which
+/// serves each feed's rows from GET /v1/content/{home,map,reels} (the same
+/// rows and order the Supabase queries below returned; [_tables] documents
+/// them). Stored photos and videos are under [mediaBase].
 class RemoteContent<T> {
   final String _cacheKey;
 
@@ -23,12 +28,21 @@ class RemoteContent<T> {
   final T? Function(List<List<dynamic>> tables) _parse;
   final ValueNotifier<T> content;
 
-  RemoteContent._(this._cacheKey, this._tables, this._parse, T bundled)
+  RemoteContent._(this._feed, this._cacheKey, this._tables, this._parse, T bundled)
       : content = ValueNotifier<T>(bundled);
+
+  /// The backend feed: home, map or reels.
+  final String _feed;
+
+  /// Where the content's photos and videos are, ending in "/". Sent by the
+  /// server with every feed.
+  static String mediaBase = '';
+  static const _baseKey = 'content_media_base';
 
   /// What the Home screen shows.
   static final home = RemoteContent<HomeContent>._(
-    'home_content_v2',
+    'home',
+    'home_content_v3',
     const {
       'app_content_sections': {
         'select': 'key,title,is_visible,items:app_media_items('
@@ -48,7 +62,8 @@ class RemoteContent<T> {
 
   /// The places, tags and hotels on the Explore map.
   static final map = RemoteContent<MapContent>._(
-    'map_content_v1',
+    'map',
+    'map_content_v2',
     const {
       'place_tags': {'select': 'id,name', 'order': 'sort_order.asc'},
       'destinations': {
@@ -69,15 +84,15 @@ class RemoteContent<T> {
       tags: tables[0],
       places: tables[1],
       hotels: tables[2],
-      imageBase: '${SupabaseEnvConfig.url}/storage/v1/object/public/'
-          'destination-images/',
+      imageBase: mediaBase,
     ),
     MapContent.bundled,
   );
 
   /// The reels feed.
   static final RemoteContent<List<Destination>> reels = RemoteContent._(
-    'reels_v1',
+    'reels',
+    'reels_v2',
     const {
       'reels': {
         'select': 'title,location,description,image_path,video_path,tags,'
@@ -92,8 +107,7 @@ class RemoteContent<T> {
           _keepTaps(
             Destination.fromJson(
               row as Map<String, dynamic>,
-              mediaBase: '${SupabaseEnvConfig.url}/storage/v1/object/public/'
-                  'reel-media/',
+              mediaBase: mediaBase,
             ),
             shown[row['title']],
           ),
@@ -117,7 +131,6 @@ class RemoteContent<T> {
 
   /// Skips the request if content was loaded in the last minute, unless [force].
   Future<void> refresh({bool force = false}) {
-    if (!SupabaseEnvConfig.isConfigured) return Future.value();
     final loadedAt = _loadedAt;
     if (!force &&
         loadedAt != null &&
@@ -131,37 +144,35 @@ class RemoteContent<T> {
     if (!_cacheRead) {
       _cacheRead = true;
       try {
-        final cached =
-            (await SharedPreferences.getInstance()).getString(_cacheKey);
+        final prefs = await SharedPreferences.getInstance();
+        if (mediaBase.isEmpty) mediaBase = prefs.getString(_baseKey) ?? '';
+        final cached = prefs.getString(_cacheKey);
         if (cached != null) _show(cached);
       } catch (error) {
         debugPrint('Saved $_cacheKey could not be read: $error');
       }
     }
     try {
-      final bodies = await Future.wait([
-        for (final MapEntry(key: table, value: query) in _tables.entries)
-          _fetch(table, query),
-      ]);
-      final body = '[${bodies.join(',')}]';
+      final response = await http
+          .get(Uri.parse('${AppConfig.apiBaseUrl}/v1/content/$_feed'))
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        throw http.ClientException('$_feed returned ${response.statusCode}');
+      }
+      final reply = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final base = reply['base'] as String? ?? '';
+      final prefs = await SharedPreferences.getInstance();
+      if (base.isNotEmpty && base != mediaBase) {
+        mediaBase = base;
+        await prefs.setString(_baseKey, base);
+      }
+      final body = jsonEncode(reply['tables']);
       if (!_show(body)) return;
       _loadedAt = DateTime.now();
-      await (await SharedPreferences.getInstance()).setString(_cacheKey, body);
+      await prefs.setString(_cacheKey, body);
     } catch (error) {
       debugPrint('$_cacheKey could not be loaded: $error');
     }
-  }
-
-  Future<String> _fetch(String table, Map<String, String> query) async {
-    final response = await http.get(
-      Uri.parse('${SupabaseEnvConfig.url}/rest/v1/$table')
-          .replace(queryParameters: query),
-      headers: {'apikey': SupabaseEnvConfig.anonKey},
-    ).timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw http.ClientException('$table returned ${response.statusCode}');
-    }
-    return utf8.decode(response.bodyBytes);
   }
 
   bool _show(String body) {

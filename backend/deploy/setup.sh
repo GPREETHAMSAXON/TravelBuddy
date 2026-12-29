@@ -15,19 +15,9 @@ DEPLOY_DIR="$(pwd)"
 BACKEND_DIR="$(cd .. && pwd)"
 COMPOSE=(sudo docker compose -f docker-compose.prod.yml)
 
-say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
-die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
-# setval KEY VALUE: set KEY=VALUE in .env (values may contain / + =).
-setval() {
-  local key="$1" val="$2" tmp
-  tmp="$(mktemp)"
-  awk -v k="$key" -v v="$val" 'BEGIN{done=0}
-    $0 ~ "^"k"=" {print k"="v; done=1; next} {print}
-    END{if(!done) print k"="v}' .env > "$tmp"
-  cat "$tmp" > .env && rm -f "$tmp"
-}
-getval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*$//'; }
+# shellcheck source=lib.sh
+. ./lib.sh
 b64() { openssl rand -base64 32 | tr -d '\n'; }
 hex() { openssl rand -hex "$1"; }
 
@@ -66,6 +56,7 @@ if [ ! -f .env ]; then
   setval API_HOST "api.$BASE"
   setval MEDIA_HOST "media.$BASE"
   setval ADMIN_HOST "admin.$BASE"
+  setval PANEL_HOST "panel.$BASE"
 
   setval DB_PASSWORD "$(hex 24)"
   setval JWT_SIGNING_KEY "$(b64)"
@@ -97,28 +88,10 @@ case "$(getval RAZORPAY_KEY_ID)" in
 esac
 [ -n "$(getval RAZORPAY_KEY_SECRET)" ] || die "RAZORPAY_KEY_SECRET is empty in .env"
 
-# 4. SeaweedFS access key ------------------------------------------------------------
-cat > s3.json <<JSON
-{
-  "identities": [
-    {
-      "name": "travelbuddy-api",
-      "credentials": [
-        { "accessKey": "$(getval S3_ACCESS_KEY_ID)", "secretKey": "$(getval S3_SECRET_ACCESS_KEY)" }
-      ],
-      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
-    }
-  ]
-}
-JSON
-chmod 644 s3.json
-
-# 5. Admin console (static files served by Caddy) --------------------------------------
-say "Building the admin console"
-sudo docker run --rm -v "$BACKEND_DIR":/w -w /w/admin -e HOME=/tmp \
-  --user "$(id -u):$(id -g)" node:22-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
-rm -rf admin-dist && cp -r ../admin/dist admin-dist
-printf '{ "apiBaseUrl": "https://%s" }\n' "$API_HOST" > admin-dist/config.json
+# 4. Settings added later, SeaweedFS access, web builds ------------------------------
+ensure_env
+write_s3_json >/dev/null
+build_frontends
 
 # 6. Start everything -----------------------------------------------------------------
 say "Building and starting the services (first build takes 5-10 minutes)"
@@ -126,19 +99,7 @@ say "Building and starting the services (first build takes 5-10 minutes)"
 "${COMPOSE[@]}" up -d
 
 # 7. Buckets ---------------------------------------------------------------------------
-say "Creating storage buckets"
-for b in "$(getval S3_BUCKET)" "$(getval KYC_S3_BUCKET)"; do
-  for i in $(seq 1 15); do
-    out="$(sudo docker run --rm --network travelbuddy-prod_default \
-      -e AWS_ACCESS_KEY_ID="$(getval S3_ACCESS_KEY_ID)" \
-      -e AWS_SECRET_ACCESS_KEY="$(getval S3_SECRET_ACCESS_KEY)" \
-      -e AWS_DEFAULT_REGION=ap-south-1 \
-      amazon/aws-cli --endpoint-url http://seaweedfs:8333 s3 mb "s3://$b" 2>&1)" && { echo "  created $b"; break; }
-    if echo "$out" | grep -qi "BucketAlreadyExists\|BucketAlreadyOwnedByYou"; then echo "  $b already exists"; break; fi
-    [ "$i" = 15 ] && die "could not create bucket $b: $out"
-    sleep 3   # SeaweedFS is still starting
-  done
-done
+ensure_buckets
 
 # 8. Catalog data ------------------------------------------------------------------------
 say "Loading the Visakhapatnam catalog (safe to repeat)"
@@ -178,6 +139,7 @@ cat <<INFO
 
   API            https://$API_HOST
   Admin console  https://$ADMIN_HOST
+  Admin panel    https://$(getval PANEL_HOST)
   Media          https://$MEDIA_HOST
 
   Build the app with:   --dart-define=API_BASE_URL=https://$API_HOST

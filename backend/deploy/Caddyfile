@@ -16,8 +16,19 @@
 # from the API; Caddy passes the Host header through so signatures match.
 {$MEDIA_HOST} {
 	request_body {
-		max_size 25MB
+		max_size 35MB
 	}
+	# The admin panel uploads reel videos straight here from the browser.
+	@panel header Origin https://{$PANEL_HOST}
+	header @panel Access-Control-Allow-Origin "https://{$PANEL_HOST}"
+	header @panel Access-Control-Allow-Methods "GET, PUT, HEAD"
+	header @panel Access-Control-Allow-Headers "Content-Type, Cache-Control"
+	header @panel Access-Control-Max-Age "600"
+	@preflight {
+		method OPTIONS
+		header Origin https://{$PANEL_HOST}
+	}
+	respond @preflight 204
 	reverse_proxy seaweedfs:8333
 }
 
@@ -28,4 +39,23 @@
 	try_files {path} /index.html
 	file_server
 	header /config.json Cache-Control "no-store"
+}
+
+# The admin panel (content-admin/, his UI): static files, and /v1 passed to
+# the API on the same site, so it needs no CORS.
+{$PANEL_HOST} {
+	encode zstd gzip
+	handle /v1/* {
+		request_body {
+			max_size 8MB
+		}
+		reverse_proxy api:8080
+	}
+	handle {
+		root * /srv/panel
+		try_files {path} /index.html
+		file_server
+		@html path / /index.html
+		header @html Cache-Control "no-store"
+	}
 }

@@ -134,18 +134,16 @@ git fetch admin-upstream
 git subtree pull --prefix=content-admin admin-upstream main
 ```
 
-## Content from the content admin panel
+## Content and the admin panel
 
 Reels, the Explore map (places, tags, hotels) and the home content sections
-come from the Supabase project behind travel-buddy-admin-kappa.vercel.app,
-read with its public anon key. Without the key the app shows the content
-built into it. Pass the project at build time:
-
-```bash
-flutter run --dart-define=SUPABASE_URL=https://<ref>.supabase.co --dart-define=SUPABASE_ANON_KEY=<anon key>
-# or keep both in supabase/.env (see supabase/.env.example) and use
-flutter run --dart-define-from-file=supabase/.env
-```
+are managed in the admin panel (`content-admin/`, his UI) at
+`https://panel.<server>`, and stored in this backend (`content` schema; photos
+and videos in the public content bucket). The app reads them from
+`GET /v1/content/{home,map,reels}`; without a connection it shows what it last
+loaded, or the content built into it. The panel's server side is
+`backend/api/internal/panel` (same routes and replies as his Supabase
+function). One-time copy of his Supabase content: `backend/deploy/import-content.sh`.
 
 ## Automatic builds and updates
 
