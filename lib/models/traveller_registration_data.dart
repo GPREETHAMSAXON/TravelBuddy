@@ -27,6 +27,17 @@ class TravellerRegistrationData {
   DateTime? passportExpiryDate;
   bool isPassportVerified;
 
+  // Profile & extra traveller details
+  String profileImagePath;
+  String homeCity;
+  String bio;
+  String emergencyContactName;
+  String emergencyContactPhone;
+  String preferredSeat;
+  String mealPreference;
+  String membershipTier;
+  int rewardPoints;
+
   TravellerRegistrationData({
     this.fullName = '',
     this.email = '',
@@ -43,12 +54,21 @@ class TravellerRegistrationData {
     this.preferredGender = '',
     this.buddyBackground = '',
     List<String>? interests,
-    this.travelPurpose = 'Leisure / Tourism',
-    this.stayDuration = 'Customizable',
-    this.passportNumber = 'ESP-9844210-A',
-    this.issuingCountry = 'India',
+    this.travelPurpose = '',
+    this.stayDuration = '',
+    this.passportNumber = '',
+    this.issuingCountry = '',
     this.passportExpiryDate,
-    this.isPassportVerified = true,
+    this.isPassportVerified = false,
+    this.profileImagePath = '',
+    this.homeCity = '',
+    this.bio = '',
+    this.emergencyContactName = '',
+    this.emergencyContactPhone = '',
+    this.preferredSeat = '',
+    this.mealPreference = '',
+    this.membershipTier = '',
+    this.rewardPoints = 0,
   })  : languagesKnown = languagesKnown ?? [],
         interests = interests ?? [];
 }

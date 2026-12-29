@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import 'screen1_login.dart';
 
 class OnboardingSlide {
@@ -9,7 +10,6 @@ class OnboardingSlide {
   final String cardDescription;
   final IconData icon;
   final String imagePath;
-  final String fallbackImagePath;
 
   const OnboardingSlide({
     required this.prefixWord,
@@ -18,7 +18,6 @@ class OnboardingSlide {
     required this.cardDescription,
     required this.icon,
     required this.imagePath,
-    required this.fallbackImagePath,
   });
 }
 
@@ -41,7 +40,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       cardDescription: 'Find beautiful beaches, viewpoints and local favourites.',
       icon: Icons.location_on_rounded,
       imagePath: 'assets/images/onboarding_discover.png',
-      fallbackImagePath: 'assets/images/onboarding_clean_1.png',
     ),
     OnboardingSlide(
       prefixWord: 'Connect',
@@ -50,7 +48,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       cardDescription: 'Meet trusted locals and discover real stories.',
       icon: Icons.people_alt_rounded,
       imagePath: 'assets/images/onboarding_connect.png',
-      fallbackImagePath: 'assets/images/onboarding_clean_2.png',
     ),
     OnboardingSlide(
       prefixWord: 'Plan',
@@ -59,7 +56,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       cardDescription: 'Build your itinerary with places, stays, transport and more.',
       icon: Icons.calendar_month_rounded,
       imagePath: 'assets/images/onboarding_plan.png',
-      fallbackImagePath: 'assets/images/onboarding_clean_3.png',
     ),
     OnboardingSlide(
       prefixWord: 'Travel',
@@ -68,7 +64,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       cardDescription: 'Get helpful guidance and travel with confidence.',
       icon: Icons.gpp_good_rounded,
       imagePath: 'assets/images/onboarding_safe.png',
-      fallbackImagePath: 'assets/images/onboarding_clean_4.png',
     ),
   ];
 
@@ -138,11 +133,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         color: Colors.transparent,
                         child: Text(
                           'Skip',
-                          style: AppTheme.sans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.slateText,
-                          ),
+                          style: AppTypography.button(color: AppTheme.slateText),
                         ),
                       ),
                     ),
@@ -225,10 +216,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Image.asset(
                 slide.imagePath,
                 fit: BoxFit.cover,
-                errorBuilder: (ctx, err, stack) => Image.asset(
-                  slide.fallbackImagePath,
-                  fit: BoxFit.cover,
-                ),
               ),
             ),
 
@@ -278,10 +265,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(width: 8),
                         Text(
                           'TRAVEL BUDDY',
-                          style: AppTheme.sans(
-                            fontSize: 10,
+                          style: AppTypography.labelSmall(
                             letterSpacing: 2.5,
-                            fontWeight: FontWeight.bold,
                             color: const Color(0xFF5A4D42),
                           ),
                         ),
@@ -295,18 +280,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         children: [
                           TextSpan(
                             text: '${slide.prefixWord}\n',
-                            style: AppTheme.serif(
-                              fontSize: 38,
-                              fontWeight: FontWeight.bold,
+                            style: AppTypography.headingLarge(
                               color: AppTheme.darkNavy,
                               height: 1.08,
                             ),
                           ),
                           TextSpan(
                             text: slide.highlightWord,
-                            style: AppTheme.serif(
-                              fontSize: 38,
-                              fontWeight: FontWeight.bold,
+                            style: AppTypography.headingLarge(
                               color: AppTheme.primaryOrange,
                               height: 1.08,
                             ),
@@ -361,17 +342,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               children: [
                                 Text(
                                   slide.cardTitle,
-                                  style: AppTheme.serif(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.bold,
+                                  style: AppTypography.cardTitle(
                                     color: AppTheme.darkNavy,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
                                   slide.cardDescription,
-                                  style: AppTheme.sans(
-                                    fontSize: 11.5,
+                                  style: AppTypography.caption(
                                     color: AppTheme.slateText,
                                     height: 1.35,
                                   ),

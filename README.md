@@ -91,3 +91,55 @@ keyPassword=...
 | `lib/screens/` | Screens; `auth/` sign-up and codes, `discover/` places, buddies, wishlist, cart and partners, `bookings/` trips, chat and notifications, `buddy/` earnings, bank details and hours, `safety/` SOS |
 | `lib/widgets/` | Shared widgets |
 | `test/` | Tests; `fake_server.dart` scripts API responses |
+
+## This repository
+
+| Path | What it is |
+|---|---|
+| `lib/`, `android/`, `ios/`, ... | the Flutter app |
+| `backend/` | Go API, AI service, admin console, deploy kit (`backend/deploy/`) |
+| `.github/workflows/android.yml` | builds and publishes the APK on every push to `main` |
+
+Remotes: `origin` is this repo. `upstream` is vijaysampath3/TravelBuddy, the
+content app whose reels, Explore map, plan-a-trip screens, fonts and icons
+were merged in (merge of `upstream/main` at 01e9c40). To bring in his later
+changes:
+
+```bash
+git remote add upstream https://github.com/vijaysampath3/TravelBuddy.git  # once
+git fetch upstream
+git merge upstream/main
+```
+
+Only his commits after the last merge come in. Files that exist only in his
+app (Firebase sign-in, Supabase bookings and SOS) were removed here on
+purpose: if one of them conflicts as "deleted in HEAD", keep it deleted.
+His screens keep their own cart and wishlist; `lib/services/content_bridge.dart`
+repeats those on this app's backend, and booking from them opens this app's
+cart (`lib/screens/traveller_booking_step1_complete.dart` is ours).
+
+## Content from the content admin panel
+
+Reels, the Explore map (places, tags, hotels) and the home content sections
+come from the Supabase project behind travel-buddy-admin-kappa.vercel.app,
+read with its public anon key. Without the key the app shows the content
+built into it. Pass the project at build time:
+
+```bash
+flutter run --dart-define=SUPABASE_URL=https://<ref>.supabase.co --dart-define=SUPABASE_ANON_KEY=<anon key>
+# or keep both in supabase/.env (see supabase/.env.example) and use
+flutter run --dart-define-from-file=supabase/.env
+```
+
+## Automatic builds and updates
+
+Every push to `main` (outside `backend/`) runs `.github/workflows/android.yml`:
+analyze, test, build a signed release APK against the live backend, and
+publish it as a GitHub release `app-v<N>` with `TravelBuddy.apk`. Get it from
+the repo's **Releases** page. Installed copies built this way check for a
+newer release when they start and offer to download it.
+
+The workflow needs the signing secrets listed at the top of the workflow
+file. All CI builds use that one key, so each update installs over the last.
+An APK built on a PC is signed with a different key: uninstall it once before
+installing the first CI build.

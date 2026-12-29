@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import 'traveller_screen5_duration.dart';
 
 class TravellerPurposeScreen extends StatefulWidget {
@@ -166,11 +167,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text('Skip',
-                                  style: AppTheme.sans(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.darkNavy,
-                                  )),
+                                  style: AppTypography.button(color: AppTheme.darkNavy)),
                               const Icon(Icons.arrow_forward_rounded,
                                   size: 15, color: AppTheme.darkNavy),
                             ],
@@ -193,12 +190,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                         color: AppTheme.primaryOrange,
                       ),
                       Text('TRAVEL BUDDY',
-                          style: AppTheme.sans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 1.2,
-                          )),
+                          style: AppTypography.label(color: Colors.white, letterSpacing: 1.2)),
                     ],
                   ),
                 ),
@@ -210,18 +202,14 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                     text: TextSpan(children: [
                       TextSpan(
                         text: 'Hey! What brings\n',
-                        style: AppTheme.serif(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+                        style: AppTypography.headingLarge(
                           color: Colors.white,
                           height: 1.2,
                         ),
                       ),
                       TextSpan(
                         text: 'you here?',
-                        style: AppTheme.serif(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+                        style: AppTypography.headingLarge(
                           color: AppTheme.primaryOrange,
                           height: 1.2,
                         ),
@@ -235,8 +223,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                   left: 20, right: 90,
                   child: Text(
                     'Help us understand your travel purpose\nso we can personalize your experience.',
-                    style: AppTheme.sans(
-                      fontSize: 12,
+                    style: AppTypography.bodySmall(
                       color: Colors.white.withValues(alpha: 0.88),
                       height: 1.4,
                     ),
@@ -291,11 +278,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(opt.label,
-                              style: AppTheme.sans(
-                                fontSize: 14,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                color: isSelected ? AppTheme.primaryOrange : AppTheme.darkNavy,
-                              )),
+                              style: AppTypography.itemTitle(color: isSelected ? AppTheme.primaryOrange : AppTheme.darkNavy)),
                           ),
                           Container(
                             width: 22, height: 22,
@@ -350,11 +333,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text('Continue',
-                    style: AppTheme.sans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    )),
+                    style: AppTypography.buttonLarge(color: Colors.white)),
                   const SizedBox(width: 8),
                   const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
                 ],

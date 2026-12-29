@@ -7,6 +7,7 @@ import 'app_nav.dart';
 import 'l10n/app_locale.dart';
 import 'models/buddy_registration_data.dart';
 import 'screens/screen1_login.dart';
+import 'services/content_bridge.dart';
 import 'services/live.dart';
 import 'services/push.dart';
 import 'session/session.dart';
@@ -47,6 +48,8 @@ class _TravelBuddyAppState extends State<TravelBuddyApp> {
     super.initState();
     widget.session.addListener(_onSessionChanged);
     widget.session.beforeSignOut = PushService.instance.unregister;
+    // Reels, Explore map and plan-a-trip book and save through this backend.
+    ContentBridge.attach(widget.session);
   }
 
   @override
@@ -106,7 +109,7 @@ class _TravelBuddyAppState extends State<TravelBuddyApp> {
               primary: AppTheme.primaryOrange,
               surface: AppTheme.creamBg,
             ),
-            fontFamily: 'PlusJakartaSans',
+            fontFamily: 'Poppins',
           ),
           home: const StartGate(),
           ),

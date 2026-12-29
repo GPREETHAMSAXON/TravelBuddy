@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 
 /// Reusable Onboarding Header with subtle warm cream gradient overlays,
 /// ensuring high contrast, excellent text legibility, and seamless image blending.
@@ -182,11 +183,7 @@ class OnboardingHeader extends StatelessWidget {
                             children: [
                               Text(
                                 'Skip',
-                                style: AppTheme.sans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.darkNavy,
-                                ),
+                                style: AppTypography.button(color: AppTheme.darkNavy),
                               ),
                               const SizedBox(width: 4),
                               const Icon(
@@ -218,12 +215,7 @@ class OnboardingHeader extends StatelessWidget {
                       ),
                       Text(
                         tag!,
-                        style: AppTheme.sans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.primaryOrange,
-                          letterSpacing: 1.2,
-                        ),
+                        style: AppTypography.label(color: AppTheme.primaryOrange, letterSpacing: 1.2),
                       ),
                     ],
                   ),
@@ -244,8 +236,7 @@ class OnboardingHeader extends StatelessWidget {
                     constraints: BoxConstraints(maxWidth: screenWidth * 0.72),
                     child: Text(
                       subtitle!,
-                      style: AppTheme.sans(
-                        fontSize: 12,
+                      style: AppTypography.bodySmall(
                         color: AppTheme.slateText,
                         height: 1.35,
                       ),

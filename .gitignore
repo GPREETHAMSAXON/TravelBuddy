@@ -58,3 +58,9 @@ backend/**/node_modules/
 backend/**/dist/
 *.tgz
 /test-run/
+
+# Firebase & environment secrets
+.env
+firebase/.env
+supabase/.env
+**/google-services.json

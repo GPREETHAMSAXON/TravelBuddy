@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   // Brand Colors - Warm Sunset / Peach-Orange Color Grading
@@ -30,50 +29,6 @@ class AppTheme {
     end: Alignment.bottomCenter,
   );
 
-  // Typography - Serif for display headings
-  static TextStyle serif({
-    double fontSize = 18,
-    FontWeight fontWeight = FontWeight.bold,
-    Color color = darkNavy,
-    double? height,
-    double? letterSpacing,
-    FontStyle? fontStyle,
-  }) {
-    return GoogleFonts.playfairDisplay(
-      textStyle: TextStyle(
-        fontFamily: 'PlayfairDisplay',
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color,
-        height: height,
-        letterSpacing: letterSpacing,
-        fontStyle: fontStyle,
-      ),
-    );
-  }
-
-  // Typography - Sans-serif for body & UI labels
-  static TextStyle sans({
-    double fontSize = 14,
-    FontWeight fontWeight = FontWeight.normal,
-    Color color = darkNavy,
-    double? height,
-    double? letterSpacing,
-    FontStyle? fontStyle,
-  }) {
-    return GoogleFonts.plusJakartaSans(
-      textStyle: TextStyle(
-        fontFamily: 'PlusJakartaSans',
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color,
-        height: height,
-        letterSpacing: letterSpacing,
-        fontStyle: fontStyle,
-      ),
-    );
-  }
-
   // Common Card Box Decoration
   static BoxDecoration cardDecoration({
     Color color = offWhite,
@@ -86,7 +41,8 @@ class AppTheme {
       color: color,
       borderRadius: borderRadius ?? BorderRadius.circular(20),
       border: Border.all(color: borderColor, width: borderWidth),
-      boxShadow: shadows ??
+      boxShadow:
+          shadows ??
           [
             BoxShadow(
               color: const Color(0xFFDC9566).withValues(alpha: 0.08),
@@ -94,6 +50,48 @@ class AppTheme {
               offset: const Offset(0, 4),
             ),
           ],
+    );
+  }
+
+  // Typography used across the app's own screens. Headings use Playfair
+  // Display and body text uses Poppins, the same bundled fonts as
+  // AppTypography. Poppins is wider than the old Plus Jakarta Sans, so sizes
+  // are scaled down slightly to keep existing layouts from overflowing.
+  static TextStyle serif({
+    double fontSize = 18,
+    FontWeight fontWeight = FontWeight.bold,
+    Color color = darkNavy,
+    double? height,
+    double? letterSpacing,
+    FontStyle? fontStyle,
+  }) {
+    return TextStyle(
+      fontFamily: 'PlayfairDisplay',
+      fontSize: fontSize,
+      fontWeight: fontWeight.index < FontWeight.w600.index ? FontWeight.w600 : fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+      fontStyle: fontStyle,
+    );
+  }
+
+  static TextStyle sans({
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.normal,
+    Color color = darkNavy,
+    double? height,
+    double? letterSpacing,
+    FontStyle? fontStyle,
+  }) {
+    return TextStyle(
+      fontFamily: 'Poppins',
+      fontSize: fontSize * 0.95,
+      fontWeight: fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+      fontStyle: fontStyle,
     );
   }
 }

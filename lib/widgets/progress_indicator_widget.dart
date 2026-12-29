@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 
 class RegistrationProgressIndicator extends StatelessWidget {
   /// currentStep: 1, 2, or 3
@@ -98,11 +99,7 @@ class RegistrationProgressIndicator extends StatelessWidget {
                     )
                   : Text(
                       '$stepNumber',
-                      style: AppTheme.sans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isActive ? Colors.white : AppTheme.slateText,
-                      ),
+                      style: AppTypography.label(color: isActive ? Colors.white : AppTheme.slateText),
                     ),
             ),
           ),
@@ -110,11 +107,9 @@ class RegistrationProgressIndicator extends StatelessWidget {
           Text(
             label,
             textAlign: TextAlign.center,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.sans(
-              fontSize: 10,
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+            style: AppTypography.labelSmall(
               color: isActive
                   ? AppTheme.primaryOrange
                   : (isCompleted ? AppTheme.darkNavy : AppTheme.slateText),

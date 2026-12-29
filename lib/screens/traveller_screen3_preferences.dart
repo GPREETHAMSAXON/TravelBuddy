@@ -5,6 +5,7 @@ import '../api/reference.dart';
 import '../session/session.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import 'traveller_screen4_purpose.dart';
 
 class TravellerPreferencesScreen extends StatefulWidget {
@@ -125,7 +126,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text('Languages Known', style: AppTheme.serif(fontSize: 18)),
+                child: Text('Languages Known', style: AppTypography.sectionTitle()),
               ),
               Expanded(
                 child: ListView.builder(
@@ -137,7 +138,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                     return CheckboxListTile(
                       value: selected,
                       activeColor: AppTheme.primaryOrange,
-                      title: Text(lang, style: AppTheme.sans(fontSize: 14)),
+                      title: Text(lang, style: AppTypography.input()),
                       onChanged: (v) {
                         setS(() {
                           if (v == true) {
@@ -186,11 +187,11 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              Text('Preferred Age Range', style: AppTheme.serif(fontSize: 18)),
+              Text('Preferred Age Range', style: AppTypography.sectionTitle()),
               const SizedBox(height: 20),
               Text(
                 '$_ageMin – $_ageMax years',
-                style: AppTheme.sans(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.primaryOrange),
+                style: AppTypography.cardTitle(color: AppTheme.primaryOrange),
               ),
               const SizedBox(height: 12),
               RangeSlider(
@@ -235,11 +236,11 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Preferred Gender', style: AppTheme.serif(fontSize: 18)),
+            Text('Preferred Gender', style: AppTypography.sectionTitle()),
             const SizedBox(height: 16),
             ...options.map((opt) => ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(opt, style: AppTheme.sans(fontSize: 14)),
+              title: Text(opt, style: AppTypography.input()),
               trailing: _preferredGender == opt
                   ? const Icon(Icons.check_circle_rounded, color: AppTheme.primaryOrange)
                   : const Icon(Icons.radio_button_unchecked_rounded, color: Color(0xFFD1D5DB)),
@@ -267,7 +268,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Buddy Background', style: AppTheme.serif(fontSize: 18)),
+            Text('Buddy Background', style: AppTypography.sectionTitle()),
             const SizedBox(height: 16),
             Wrap(
               spacing: 10,
@@ -288,11 +289,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                         color: selected ? AppTheme.primaryOrange : AppTheme.softBorder,
                       ),
                     ),
-                    child: Text(bg, style: AppTheme.sans(
-                      fontSize: 13,
-                      color: selected ? AppTheme.primaryOrange : AppTheme.darkNavy,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                    )),
+                    child: Text(bg, style: AppTypography.label(color: selected ? AppTheme.primaryOrange : AppTheme.darkNavy)),
                   ),
                 );
               }).toList(),
@@ -318,7 +315,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Select Interests', style: AppTheme.serif(fontSize: 18)),
+              Text('Select Interests', style: AppTypography.sectionTitle()),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 10,
@@ -345,11 +342,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                           color: selected ? AppTheme.primaryOrange : AppTheme.softBorder,
                         ),
                       ),
-                      child: Text(interest, style: AppTheme.sans(
-                        fontSize: 13,
-                        color: selected ? AppTheme.primaryOrange : AppTheme.darkNavy,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                      )),
+                      child: Text(interest, style: AppTypography.label(color: selected ? AppTheme.primaryOrange : AppTheme.darkNavy)),
                     ),
                   );
                 }).toList(),
@@ -373,7 +366,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
           backgroundColor: AppTheme.primaryOrange,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
-        child: Text(label, style: AppTheme.sans(color: Colors.white, fontWeight: FontWeight.bold)),
+        child: Text(label, style: AppTypography.button(color: Colors.white)),
       ),
     );
   }
@@ -487,11 +480,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text('Skip',
-                                  style: AppTheme.sans(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.darkNavy,
-                                  )),
+                                  style: AppTypography.button(color: AppTheme.darkNavy)),
                               const Icon(Icons.arrow_forward_rounded,
                                   size: 15, color: AppTheme.darkNavy),
                             ],
@@ -514,12 +503,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                         color: AppTheme.primaryOrange,
                       ),
                       Text('TRAVEL BUDDY',
-                          style: AppTheme.sans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 1.2,
-                          )),
+                          style: AppTypography.label(color: Colors.white, letterSpacing: 1.2)),
                     ],
                   ),
                 ),
@@ -531,18 +515,14 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                     text: TextSpan(children: [
                       TextSpan(
                         text: 'Local Buddy\n',
-                        style: AppTheme.serif(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+                        style: AppTypography.headingLarge(
                           color: Colors.white,
                           height: 1.2,
                         ),
                       ),
                       TextSpan(
                         text: 'Preferences',
-                        style: AppTheme.serif(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+                        style: AppTypography.headingLarge(
                           color: AppTheme.primaryOrange,
                           height: 1.2,
                         ),
@@ -556,8 +536,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                   left: 20, right: 90,
                   child: Text(
                     'Help us find the right buddy for you\nso we can personalize your experience.',
-                    style: AppTheme.sans(
-                      fontSize: 12,
+                    style: AppTypography.bodySmall(
                       color: Colors.white.withValues(alpha: 0.88),
                       height: 1.4,
                     ),
@@ -640,11 +619,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text('Continue',
-                    style: AppTheme.sans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    )),
+                    style: AppTypography.buttonLarge(color: Colors.white)),
                   const SizedBox(width: 8),
                   const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
                 ],
@@ -696,14 +671,11 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                    style: AppTheme.sans(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.bold,
-                    )),
+                    style: AppTypography.itemTitle()),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: AppTheme.sans(fontSize: 11.5, color: AppTheme.slateText),
+                    style: AppTypography.caption(color: AppTheme.slateText),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

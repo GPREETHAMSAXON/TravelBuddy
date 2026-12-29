@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 
 class PartnerRegistrationHeader extends StatelessWidget {
   final VoidCallback? onBack;
@@ -84,9 +85,7 @@ class PartnerRegistrationHeader extends StatelessWidget {
               // "BECOME A"
               Text(
                 'BECOME A',
-                style: AppTheme.sans(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
+                style: AppTypography.label(
                   color: AppTheme.primaryOrange,
                   letterSpacing: 1.5,
                 ),
@@ -99,18 +98,14 @@ class PartnerRegistrationHeader extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: 'Local Buddy\n',
-                      style: AppTheme.serif(
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
+                      style: AppTypography.headingLarge(
                         color: AppTheme.darkNavy,
                         height: 1.15,
                       ),
                     ),
                     TextSpan(
                       text: 'Partner',
-                      style: AppTheme.serif(
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
+                      style: AppTypography.headingLarge(
                         color: AppTheme.primaryOrange,
                         height: 1.15,
                       ),
@@ -125,11 +120,7 @@ class PartnerRegistrationHeader extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 210),
                 child: Text(
                   'Join our community and help travellers explore amazing places together.',
-                  style: AppTheme.sans(
-                    fontSize: 11.5,
-                    color: AppTheme.slateText,
-                    height: 1.35,
-                  ),
+                  style: AppTypography.caption(color: AppTheme.slateText, height: 1.35),
                 ),
               ),
             ],

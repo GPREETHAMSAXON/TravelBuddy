@@ -4,6 +4,7 @@ import '../api/api_error.dart';
 import '../api/catalog_api.dart';
 import '../l10n/app_locale.dart';
 import '../models/traveller_registration_data.dart';
+import '../services/app_update.dart';
 import '../services/location.dart';
 import '../session/session.dart';
 import '../theme/app_theme.dart';
@@ -20,6 +21,9 @@ import 'discover/search_screen.dart';
 import 'discover/wishlist_tab.dart';
 import 'safety/sos_screen.dart';
 import 'traveller_ai_assistant.dart';
+import 'traveller_explore_map_screen.dart';
+import 'traveller_plan_trip_screen.dart';
+import 'traveller_reels_view.dart';
 
 /// The traveller's home: one call (GET /v1/cities/{city}/home) fills the
 /// banners, experiences, trending places and picks. Tabs: Home, Wishlist,
@@ -66,6 +70,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
       if (!mounted) return;
       _load();
       SosScreen.resumeIfOpen(context);
+      AppUpdate.checkAndPrompt(context);
     });
   }
 
@@ -355,6 +360,57 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
     );
   }
 
+  /// Reels, the Explore map and plan-a-trip: content from the content admin
+  /// panel, booked and saved through this backend (see ContentBridge).
+  Widget _contentRow() {
+    Widget tile(String label, IconData icon, List<Color> colors, VoidCallback onTap) => Expanded(
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              height: 64,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, color: Colors.white, size: 22),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(label,
+                        maxLines: 2,
+                        style: AppTheme.sans(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white, height: 1.15)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Row(
+        children: [
+          tile(tr('reels'), Icons.play_circle_fill_rounded, const [Color(0xFF1F1B18), Color(0xFF4A3426)], _openReels),
+          tile(tr('explore_map'), Icons.map_rounded, const [Color(0xFF0EA5E9), Color(0xFF2563EB)],
+              () => _push(const TravellerExploreMapScreen())),
+          tile(tr('plan_trip'), Icons.event_note_rounded, const [Color(0xFFFF5E36), Color(0xFFE53935)],
+              () => _push(TravellerPlanTripScreen(data: widget.data))),
+        ],
+      ),
+    );
+  }
+
+  void _openReels() {
+    _push(Builder(
+      builder: (ctx) => Scaffold(
+        backgroundColor: const Color(0xFF0C0A09),
+        body: TravellerReelsView(onBackToHome: () => Navigator.of(ctx).pop()),
+      ),
+    ));
+  }
+
   Widget _shortcutRow() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -576,6 +632,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
           _topBar(),
           _cityRow(),
           _shortcutRow(),
+          _contentRow(),
           const SizedBox(height: 8),
           if (h.featured.isNotEmpty) ...[
             SizedBox(
