@@ -822,3 +822,16 @@ func (o panelOps) AcknowledgeSOS(ctx context.Context, adminID, id string) error 
 func (o panelOps) ResolveSOS(ctx context.Context, adminID, id, note string) error {
 	return o.safety.OpsResolve(ctx, adminID, id, "handled", note)
 }
+
+// Mailer returns the configured email sender (SMTP, or the log in dev),
+// for operator tools such as breach notices.
+func Mailer(cfg config.Config, log *slog.Logger) notification.Email {
+	ac := cfg.Auth
+	if ac.EmailProvider == "smtp" {
+		return notification.SMTPSender{
+			Host: ac.SMTPHost, Port: ac.SMTPPort, Username: ac.SMTPUsername,
+			Password: ac.SMTPPassword, From: ac.EmailFrom,
+		}
+	}
+	return notification.LogSender{Log: log}
+}

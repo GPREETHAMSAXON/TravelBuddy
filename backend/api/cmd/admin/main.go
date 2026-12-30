@@ -8,6 +8,9 @@
 //	                             load or update a city pack (cities/README.md)
 //	admin eval-recs [k]          offline evaluation of the recommender on today's data
 //	admin retrain-recs           train the recommendation model now (also runs nightly)
+//	admin breach-notice --to all|<ids-or-emails-file> --subject <text> --body <file> [--send]
+//	                             email affected people after a data breach (dry run
+//	                             unless --send); writes a CSV record next to the body
 //
 // It reads the same settings as the API. In AWS run it as a one-off ECS
 // task; purge-kyc runs daily on a schedule. Roles travel in access tokens,
@@ -35,10 +38,11 @@ import (
 	"travelbuddy/api/internal/catalog"
 	"travelbuddy/api/internal/platform/config"
 	"travelbuddy/api/internal/platform/logging"
+	"travelbuddy/api/internal/privacy"
 	"travelbuddy/api/internal/recommend"
 )
 
-const usage = "usage: admin grant-admin <email> | revoke-admin <email> | purge-kyc | db-check | import-city <file.json> [--dry-run] | eval-recs [k] | retrain-recs"
+const usage = "usage: admin grant-admin <email> | revoke-admin <email> | purge-kyc | db-check | import-city <file.json> [--dry-run] | eval-recs [k] | retrain-recs | breach-notice --to all|<file> --subject <text> --body <file> [--send]"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -119,6 +123,8 @@ func run(args []string) error {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(out)
+	case "breach-notice":
+		return breachNotice(ctx, args[1:])
 	case "purge-kyc":
 		cfg, err := config.Load()
 		if err != nil {
@@ -275,4 +281,93 @@ func importCity(ctx context.Context, path string, dryRun bool) error {
 	out, _ := json.MarshalIndent(rep, "", "  ")
 	fmt.Println(string(out))
 	return nil
+}
+
+// breachNotice: see privacy.SendBreachNotices. Without --send it only
+// counts recipients and prints the first notice, so the text can be
+// checked before anything goes out.
+func breachNotice(ctx context.Context, args []string) error {
+	var to, subject, bodyPath string
+	send := false
+	for i := 0; i < len(args); i++ {
+		next := func() string {
+			if i+1 < len(args) {
+				i++
+				return args[i]
+			}
+			return ""
+		}
+		switch args[i] {
+		case "--to":
+			to = next()
+		case "--subject":
+			subject = next()
+		case "--body":
+			bodyPath = next()
+		case "--send":
+			send = true
+		default:
+			return fmt.Errorf("breach-notice: unknown argument %q", args[i])
+		}
+	}
+	if to == "" || subject == "" || bodyPath == "" {
+		return errors.New("breach-notice needs --to, --subject and --body")
+	}
+	body, err := os.ReadFile(bodyPath)
+	if err != nil {
+		return err
+	}
+	notice := privacy.BreachNotice{Subject: subject, Body: string(body)}
+	if err := notice.Validate(); err != nil {
+		return err
+	}
+	var ids []string
+	all := to == "all"
+	if !all {
+		raw, err := os.ReadFile(to)
+		if err != nil {
+			return err
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			if v := strings.TrimSpace(strings.Split(line, ",")[0]); v != "" && !strings.HasPrefix(v, "#") {
+				ids = append(ids, v)
+			}
+		}
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	log := logging.New(os.Stderr, cfg.LogFormat, cfg.LogLevel, string(cfg.Env))
+	pool, err := sql.Open("pgx", cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	rs, noEmail, err := privacy.BreachRecipients(ctx, pool, all, ids)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d people to email, %d without an email\n", len(rs), len(noEmail))
+	if !send {
+		if len(rs) > 0 {
+			fmt.Printf("\n--- First notice (to %s) ---\nSubject: %s\n\n%s\n---\n", rs[0].Email, subject, strings.ReplaceAll(notice.Body, "{name}", rs[0].Name))
+		}
+		fmt.Println("Dry run: nothing was sent. Add --send to send.")
+		return nil
+	}
+	if cfg.Auth.EmailProvider != "smtp" {
+		return errors.New("email is not set up on this server (run ./set-email.sh first)")
+	}
+	recPath := strings.TrimSuffix(bodyPath, ".txt") + "-sent-" + time.Now().UTC().Format("20060102-150405") + ".csv"
+	rec, err := os.Create(recPath)
+	if err != nil {
+		return err
+	}
+	defer rec.Close()
+	// Gmail: about 20 a minute keeps well inside its sending limits.
+	sent, failed, err := privacy.SendBreachNotices(ctx, app.Mailer(cfg, log), rs, notice, 3*time.Second, rec)
+	fmt.Println(privacy.Summary(sent, failed, len(noEmail)))
+	fmt.Println("Record for the Board report:", recPath)
+	return err
 }

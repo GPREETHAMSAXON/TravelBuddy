@@ -4,3 +4,4 @@ admin-dist/
 backups/
 .caddyfile.sum
 reports/
+incidents/

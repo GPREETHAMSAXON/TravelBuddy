@@ -32,7 +32,7 @@ if [[ " $* " != *" --no-pull "* ]] && git -C .. rev-parse --git-dir >/dev/null 2
 fi
 # Files from Windows may lack read bits; fix them, but keep backups,
 # reports and .env private (cron writes backups as root).
-find .. \( -path ../deploy/backups -o -path ../deploy/reports -o -name .env -o -name node_modules \) -prune \
+find .. \( -path ../deploy/backups -o -path ../deploy/incidents -o -path ../deploy/reports -o -name .env -o -name node_modules \) -prune \
   -o -exec chmod a+rX {} + 2>/dev/null || true
 if [ -d backups ]; then
   sudo chown -R "$(id -u):$(id -g)" backups
