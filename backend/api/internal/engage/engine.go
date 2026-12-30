@@ -56,9 +56,13 @@ func (e *Engine) Run(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
-		if err := e.RunOnce(ctx); err != nil && ctx.Err() == nil {
+		// A run that hangs (a lock, a slow push service) must not stop
+		// meal ideas and reminders for good: give each run a deadline.
+		runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		if err := e.RunOnce(runCtx); err != nil && ctx.Err() == nil {
 			e.log.Error("engage worker failed", "error", err)
 		}
+		cancel()
 		select {
 		case <-ctx.Done():
 			return
@@ -223,8 +227,11 @@ func (e *Engine) sendCampaign(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	// Lock it, so two instances don't send the same batch at once.
-	c, err := e.loadCampaign(ctx, tx, `id = $1::uuid AND status = 'sending' FOR UPDATE SKIP LOCKED`, id)
+	// Lock it, so two instances don't send the same batch at once. NO KEY
+	// UPDATE, not UPDATE: each delivery row references this campaign, and
+	// its foreign-key check (FOR KEY SHARE, from another connection) would
+	// wait on a FOR UPDATE lock for ever.
+	c, err := e.loadCampaign(ctx, tx, `id = $1::uuid AND status = 'sending' FOR NO KEY UPDATE SKIP LOCKED`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
