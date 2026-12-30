@@ -37,9 +37,9 @@ class AppConfig {
   static const String privacyUrl =
       String.fromEnvironment('PRIVACY_URL', defaultValue: 'https://travelbuddy.app/privacy');
   static const String grievanceEmail =
-      String.fromEnvironment('GRIEVANCE_EMAIL', defaultValue: 'grievance@travelbuddy.app');
+      String.fromEnvironment('GRIEVANCE_EMAIL', defaultValue: 'travelbuddy0421@gmail.com');
   static const String supportEmail =
-      String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'support@travelbuddy.app');
+      String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'travelbuddy0421@gmail.com');
 
   /// A release build must talk to the real server over HTTPS. Returns a
   /// message when it is misconfigured, else null.
