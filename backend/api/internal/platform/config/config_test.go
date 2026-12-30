@@ -285,3 +285,27 @@ func TestPartnerConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleServerProduction(t *testing.T) {
+	m := map[string]string{
+		"DATABASE_URL": "postgres://x", "APP_ENV": "production", "JWT_SIGNING_KEY": "k", "OTP_SECRET": secret32,
+		"RAZORPAY_KEY_ID": "rzp_live_abc", "PAYMENTS_ENABLED": "true", "KYC_PROVIDER": "manual",
+		"EMAIL_PROVIDER": "smtp", "SMTP_HOST": "smtp.gmail.com", "EMAIL_FROM": "TravelBuddy <a@b.c>",
+		"PUSH_PROVIDER": "fcm", "FCM_CREDENTIALS_JSON": "{}",
+		"SMS_PROVIDER": "firebase", "FIREBASE_PROJECT_ID": "travelbuddy-80059",
+		"SOS_SMS_PROVIDER": "msg91", "MSG91_AUTH_KEY": "key", "MSG91_SOS_TEMPLATE_ID": "a", "MSG91_SOS_ALL_CLEAR_TEMPLATE_ID": "b",
+		"S3_ENDPOINT": "http://seaweedfs:8333", "S3_ACCESS_KEY_ID": "k", "S3_SECRET_ACCESS_KEY": "s",
+	}
+	if _, err := LoadFrom(env(m)); err != nil {
+		t.Fatalf("one-server production refused: %v", err)
+	}
+	m["S3_ENDPOINT"] = "https://s3.ap-south-1.amazonaws.com"
+	if _, err := LoadFrom(env(m)); err == nil || !strings.Contains(err.Error(), "S3_ACCESS_KEY_ID") {
+		t.Fatalf("static keys on AWS S3 in production should be refused, got %v", err)
+	}
+	m["S3_ENDPOINT"] = "http://seaweedfs:8333"
+	m["FIREBASE_PROJECT_ID"] = unset
+	if _, err := LoadFrom(env(m)); err == nil || !strings.Contains(err.Error(), "SMS_PROVIDER=firebase") {
+		t.Fatalf("firebase without a project should be refused, got %v", err)
+	}
+}

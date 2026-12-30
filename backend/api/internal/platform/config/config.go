@@ -206,7 +206,7 @@ type AuthConfig struct {
 	// FirebaseProjectID turns on phone sign-in through Firebase Authentication.
 	FirebaseProjectID string
 
-	SMSProvider string // "log" (local/staging only) | "msg91"
+	SMSProvider string // "log" (local/staging only) | "msg91" | "firebase" (the app verifies phones; the API sends no SMS codes)
 	// MSG91 one-time-code SMS: a DLT template with the variable ##otp##.
 	MSG91AuthKey       string
 	MSG91OTPTemplateID string
@@ -397,8 +397,10 @@ func (c Config) validate() error {
 	if c.Media.Bucket == "" {
 		errs = append(errs, errors.New("S3_BUCKET is required (photo uploads)"))
 	}
-	if c.Env == EnvProduction && c.Media.AccessKeyID != "" {
-		errs = append(errs, errors.New("S3_ACCESS_KEY_ID must not be set in production; use the ECS task role"))
+	// On AWS S3 production uses the task role; a self-hosted S3 store on the
+	// same server (SeaweedFS behind S3_ENDPOINT) has no role, only keys.
+	if c.Env == EnvProduction && c.Media.AccessKeyID != "" && strings.Contains(c.Media.Endpoint, ".amazonaws.com") {
+		errs = append(errs, errors.New("S3_ACCESS_KEY_ID must not be set in production on AWS S3; use the instance or task role"))
 	}
 	if c.Env == EnvProduction {
 		for _, o := range c.CORSAllowedOrigins {
@@ -563,8 +565,12 @@ func (a AuthConfig) validate(env Env) []error {
 		if a.MSG91AuthKey == "" || a.MSG91OTPTemplateID == "" {
 			errs = append(errs, errors.New("MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID are required when SMS_PROVIDER=msg91"))
 		}
+	case "firebase":
+		if a.FirebaseProjectID == "" {
+			errs = append(errs, errors.New("SMS_PROVIDER=firebase needs FIREBASE_PROJECT_ID: phones are verified in the app through Firebase"))
+		}
 	default:
-		errs = append(errs, fmt.Errorf("SMS_PROVIDER %q must be log or msg91", a.SMSProvider))
+		errs = append(errs, fmt.Errorf("SMS_PROVIDER %q must be log, msg91 or firebase", a.SMSProvider))
 	}
 	switch a.EmailProvider {
 	case "log":

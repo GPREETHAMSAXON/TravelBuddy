@@ -458,6 +458,9 @@ func (s *Service) issue(ctx context.Context, purpose, channel, destination, user
 	}
 	if userID != "" {
 		if err := s.deliver(ctx, channel, destination, purpose, code); err != nil {
+			if errors.Is(err, ErrSMSCodesInApp) {
+				return ChallengeInfo{}, errUpdateAppForPhone
+			}
 			s.log.ErrorContext(ctx, "code delivery failed", "channel", channel, "error", err)
 			return ChallengeInfo{}, &Error{Status: 502, Code: "delivery-failed", Detail: "we could not send the code; try again shortly"}
 		}
@@ -471,6 +474,13 @@ func (s *Service) issue(ctx context.Context, purpose, channel, destination, user
 		ResendAfterSeconds: int(otpCooldown.Seconds()),
 	}, nil
 }
+
+// ErrSMSCodesInApp is returned by the SMS sender when phones are verified
+// in the app (Firebase) and the API sends no SMS codes itself.
+var ErrSMSCodesInApp = errors.New("phone codes are sent by the app (Firebase)")
+
+var errUpdateAppForPhone = &Error{Status: 409, Code: "update-app",
+	Detail: "Phone codes now come from the app itself. Update TravelBuddy to the latest version and try again."}
 
 func (s *Service) deliver(ctx context.Context, channel, destination, purpose, code string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

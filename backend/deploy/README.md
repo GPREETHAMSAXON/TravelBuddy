@@ -168,5 +168,14 @@ each one to Amazon S3 as well:
 
 ## Going to `APP_ENV=production` later
 
-Production refuses log-only codes, stub KYC and test payments. It needs MSG91
-(SMS), SMTP email, FCM push and live Razorpay keys first.
+```bash
+./go-live.sh            # check only: lists what still stands in the way, with the script that fixes each
+./go-live.sh --switch   # asks for the live Razorpay keys; rolls back by itself if the API won't start
+./go-live.sh --back     # return to test mode
+```
+
+Production refuses sample partner offers, test payment keys, sign-in codes
+written to logs, SOS alerts that can't text anyone (`./set-sms.sh`) and IDs
+passed without review (`./set-kyc.sh manual`). Phone sign-in codes come from
+Firebase in the app (`SMS_PROVIDER=firebase`); storage keeps its keys because
+SeaweedFS runs on this server.

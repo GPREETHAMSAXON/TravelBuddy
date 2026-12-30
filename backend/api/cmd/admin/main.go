@@ -8,6 +8,7 @@
 //	                             load or update a city pack (cities/README.md)
 //	admin eval-recs [k]          offline evaluation of the recommender on today's data
 //	admin retrain-recs           train the recommendation model now (also runs nightly)
+//	admin check-config           check the settings as the API would load them
 //	admin breach-notice --to all|<ids-or-emails-file> --subject <text> --body <file> [--send]
 //	                             email affected people after a data breach (dry run
 //	                             unless --send); writes a CSV record next to the body
@@ -42,7 +43,7 @@ import (
 	"travelbuddy/api/internal/recommend"
 )
 
-const usage = "usage: admin grant-admin <email> | revoke-admin <email> | purge-kyc | db-check | import-city <file.json> [--dry-run] | eval-recs [k] | retrain-recs | breach-notice --to all|<file> --subject <text> --body <file> [--send]"
+const usage = "usage: admin grant-admin <email> | revoke-admin <email> | purge-kyc | db-check | import-city <file.json> [--dry-run] | eval-recs [k] | retrain-recs | check-config | breach-notice --to all|<file> --subject <text> --body <file> [--send]"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -125,6 +126,15 @@ func run(args []string) error {
 		return enc.Encode(out)
 	case "breach-notice":
 		return breachNotice(ctx, args[1:])
+	case "check-config":
+		if _, err := config.Load(); err != nil {
+			for _, line := range strings.Split(err.Error(), "\n") {
+				fmt.Println("✗", line)
+			}
+			return errors.New("settings would not start the API")
+		}
+		fmt.Println("✓ settings OK")
+		return nil
 	case "purge-kyc":
 		cfg, err := config.Load()
 		if err != nil {

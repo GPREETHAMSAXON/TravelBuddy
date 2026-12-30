@@ -212,8 +212,11 @@ func Modules(cfg config.Config, pool *sql.DB, log *slog.Logger, opt Options) ([]
 	}
 
 	var sms notification.SMS = logSender
-	if ac.SMSProvider == "msg91" {
+	switch ac.SMSProvider {
+	case "msg91":
 		sms = notification.MSG91OTP{MSG91: notification.MSG91{AuthKey: ac.MSG91AuthKey}, TemplateID: ac.MSG91OTPTemplateID}
+	case "firebase":
+		sms = appVerifiesPhones{}
 	}
 	if opt.SMS != nil {
 		sms = opt.SMS
@@ -834,4 +837,12 @@ func Mailer(cfg config.Config, log *slog.Logger) notification.Email {
 		}
 	}
 	return notification.LogSender{Log: log}
+}
+
+// appVerifiesPhones is the SMS sender when phones are verified in the app
+// through Firebase: the API never texts a code itself.
+type appVerifiesPhones struct{}
+
+func (appVerifiesPhones) SendSMS(context.Context, string, string) error {
+	return identity.ErrSMSCodesInApp
 }
