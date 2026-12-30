@@ -25,7 +25,9 @@ echo "$(date -Is) backup written: $f ($(du -h "$f" | cut -f1))"
 bucket="$(getval BACKUP_S3_BUCKET 2>/dev/null || true)"
 if [ -n "$bucket" ]; then
   region="$(getval BACKUP_S3_REGION 2>/dev/null || true)"
-  sudo docker run --rm -v "$PWD/backups:/b:ro" -e AWS_REGION="${region:-ap-south-1}" \
+  # --network host: the role's credentials come from the instance metadata
+  # service, which EC2 by default answers only one network hop away.
+  sudo docker run --rm --network host -v "$PWD/backups:/b:ro" -e AWS_REGION="${region:-ap-south-1}" \
     amazon/aws-cli s3 cp "/b/$(basename "$f")" "s3://$bucket/db/$(basename "$f")" --only-show-errors \
     && echo "$(date -Is) copied off the server to s3://$bucket/db/$(basename "$f")"
 fi
