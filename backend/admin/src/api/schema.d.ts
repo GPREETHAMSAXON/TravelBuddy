@@ -4246,6 +4246,8 @@ export interface components {
             buddyIdentity: components["schemas"]["VerificationCase"] | null;
             travellerPassport: components["schemas"]["VerificationCase"] | null;
             badges: components["schemas"]["Badge"][];
+            /** @description Whether Aadhaar through DigiLocker can be used now (false while every ID is reviewed by hand). */
+            digiLocker?: boolean;
         };
         DigiLockerStart: {
             /** Format: uuid */
