@@ -30,7 +30,15 @@ if [[ " $* " != *" --no-pull "* ]] && git -C .. rev-parse --git-dir >/dev/null 2
     exec "$0" --no-pull "$@"
   fi
 fi
-chmod -R a+rX ..                  # in case files came from Windows
+# Files from Windows may lack read bits; fix them, but keep backups,
+# reports and .env private (cron writes backups as root).
+find .. \( -path ../deploy/backups -o -path ../deploy/reports -o -name .env -o -name node_modules \) -prune \
+  -o -exec chmod a+rX {} + 2>/dev/null || true
+if [ -d backups ]; then
+  sudo chown -R "$(id -u):$(id -g)" backups
+  chmod 700 backups
+  find backups -type f -exec chmod 600 {} +
+fi
 
 ensure_env
 s3_changed="$(write_s3_json)"
