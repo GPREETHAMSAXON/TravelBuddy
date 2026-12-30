@@ -41,6 +41,8 @@ const _types = [
 
 class _Screen2IdentityVerificationState extends State<Screen2IdentityVerification> with WidgetsBindingObserver {
   _IdType _type = _types.first;
+  // Aadhaar (DigiLocker) only when the server offers it.
+  List<_IdType> _offered = _types;
   final _number = TextEditingController();
   Uint8List? _front, _back, _selfie;
   KycCase? _case;
@@ -76,6 +78,8 @@ class _Screen2IdentityVerificationState extends State<Screen2IdentityVerificatio
       setState(() {
         _case = s.buddyIdentity;
         if (_case != null && !_case!.pending) _waitingForDigiLocker = false;
+        _offered = s.digiLocker ? _types : [for (final t in _types) if (t.code != 'aadhaar') t];
+        if (!_offered.contains(_type)) _type = _offered.first;
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -236,7 +240,7 @@ class _Screen2IdentityVerificationState extends State<Screen2IdentityVerificatio
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      for (final t in _types)
+                      for (final t in _offered)
                         ChoiceChip(
                           avatar: Icon(t.icon, size: 16),
                           label: Text(t.label),

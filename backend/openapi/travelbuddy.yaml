@@ -5064,6 +5064,9 @@ components:
         travellerPassport:
           oneOf: [{ $ref: "#/components/schemas/VerificationCase" }, { type: "null" }]
         badges: { type: array, items: { $ref: "#/components/schemas/Badge" } }
+        digiLocker:
+          type: boolean
+          description: Whether Aadhaar through DigiLocker can be used now (false while every ID is reviewed by hand).
     DigiLockerStart:
       type: object
       required: [caseId, redirectUrl, expiresAt]

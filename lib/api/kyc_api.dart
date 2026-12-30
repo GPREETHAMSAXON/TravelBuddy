@@ -53,10 +53,13 @@ class KycCase {
 }
 
 class KycStatus {
-  KycStatus(this.buddyIdentity, this.travellerPassport, this.badges);
+  KycStatus(this.buddyIdentity, this.travellerPassport, this.badges, {this.digiLocker = true});
   final KycCase? buddyIdentity;
   final KycCase? travellerPassport;
   final List<String> badges;
+
+  /// False while the server reviews every ID by hand: no Aadhaar option.
+  final bool digiLocker;
 
   bool get verifiedBuddy => badges.contains('verified_buddy');
   bool get verifiedExplorer => badges.contains('verified_explorer');
@@ -78,6 +81,7 @@ class KycApi {
         for (final b in (j['badges'] as List?) ?? const [])
           if (b is Map) b['badge'] as String,
       ],
+      digiLocker: j['digiLocker'] != false,
     );
   }
 

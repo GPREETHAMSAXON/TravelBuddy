@@ -161,11 +161,14 @@ type Status struct {
 	BuddyIdentity     *CaseView `json:"buddyIdentity"`
 	TravellerPassport *CaseView `json:"travellerPassport"`
 	Badges            []Badge   `json:"badges"`
+	// DigiLocker says whether Aadhaar through DigiLocker can be used now
+	// (false with KYC_PROVIDER=manual); the app hides the option when not.
+	DigiLocker bool `json:"digiLocker"`
 }
 
 // MyStatus returns the latest case of each kind and active badges.
 func (s *Service) MyStatus(ctx context.Context, userID string) (Status, error) {
-	out := Status{Badges: []Badge{}}
+	out := Status{Badges: []Badge{}, DigiLocker: s.digiLockerAvailable()}
 	for _, kind := range []string{kindBuddy, kindPassport} {
 		v, err := scanCaseView(s.pool.QueryRowContext(ctx, `
 			SELECT `+caseViewColumns+` FROM verification.cases
@@ -829,4 +832,11 @@ func (s *Service) PurgeFiles(ctx context.Context) (int, error) {
 		purged++
 	}
 	return purged, nil
+}
+
+func (s *Service) digiLockerAvailable() bool {
+	if a, ok := s.provider.(DigiLockerAvailability); ok {
+		return a.DigiLockerAvailable()
+	}
+	return true
 }
