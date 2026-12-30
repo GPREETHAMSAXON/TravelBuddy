@@ -38,14 +38,20 @@ class PushService {
       await Notifier.init();
       Notifier.onOpen = _opened;
       // Pushes drawn by the system (iOS): the data is the same.
-      FirebaseMessaging.onMessageOpenedApp.listen((m) => _opened(m.data, null, m.data['tb_link'] as String?));
+      FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        final d = pushData(m.data, m.notification);
+        _opened(d, null, d['tb_link'] as String?);
+      });
       final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial != null) {
         // Let the first screen settle before navigating.
-        Future.delayed(const Duration(seconds: 1), () => _opened(initial.data, null, initial.data['tb_link'] as String?));
+        final d = pushData(initial.data, initial.notification);
+        Future.delayed(const Duration(seconds: 1), () => _opened(d, null, d['tb_link'] as String?));
       }
       // While the app is open, show it like any other notification.
-      FirebaseMessaging.onMessage.listen((m) => Notifier.show(m.data));
+      // Messages sent from the Firebase console carry a plain notification;
+      // pushData turns them into the app's own format.
+      FirebaseMessaging.onMessage.listen((m) => Notifier.show(pushData(m.data, m.notification)));
       await Notifier.handleLaunch();
     } catch (e) {
       if (kDebugMode) debugPrint('Push notifications are off: Firebase is not configured ($e)');
@@ -117,4 +123,23 @@ class PushService {
 Future<void> firebaseBackgroundMessage(RemoteMessage m) async {
   await Firebase.initializeApp();
   if (m.notification == null) await Notifier.show(m.data);
+}
+
+/// The app's notification data (tb_title, tb_body, ...) for any push.
+/// Ours already carry it. A message sent from the Firebase console has a
+/// plain notification instead: its title, text and picture are used, with
+/// an optional custom-data key "link" (or "tb_link") for where a tap goes,
+/// and it shows under "Offers and ideas" unless "channel" says otherwise.
+Map<String, dynamic> pushData(Map<String, dynamic> data, RemoteNotification? n) {
+  if (data['tb_title'] != null || n == null || (n.title ?? '').isEmpty) return data;
+  final image = n.android?.imageUrl ?? n.apple?.imageUrl;
+  return {
+    ...data,
+    'tb_title': n.title,
+    if ((n.body ?? '').isNotEmpty) 'tb_body': n.body,
+    if (image != null && image.isNotEmpty) 'tb_image': image,
+    'tb_channel': data['channel'] ?? 'offers',
+    if (data['link'] != null && data['tb_link'] == null) 'tb_link': data['link'],
+    'tb_id': data['tb_id'] ?? 'fcm-${n.title}-${n.body}'.hashCode.toString(),
+  };
 }
