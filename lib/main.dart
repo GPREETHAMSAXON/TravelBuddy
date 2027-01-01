@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 
 import 'api/config.dart';
 import 'app_nav.dart';
@@ -18,6 +19,14 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    // The website serves MapLibre GL JS itself (web/vendor/), so no outside
+    // script host is needed (see the site's Content-Security-Policy).
+    MapLibreMap.webLibrarySource = const MapLibreJsSource.urls(
+      scriptUrl: '/vendor/maplibre-gl-6.4.1/maplibre-gl.mjs',
+      styleUrl: '/vendor/maplibre-gl-6.4.1/maplibre-gl.css',
+    );
+  }
   if (!kIsWeb) {
     try {
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);

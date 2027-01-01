@@ -57,6 +57,7 @@ if [ ! -f .env ]; then
   setval MEDIA_HOST "media.$BASE"
   setval ADMIN_HOST "admin.$BASE"
   setval PANEL_HOST "panel.$BASE"
+  setval WEB_HOST "web.$BASE"
 
   setval DB_PASSWORD "$(hex 24)"
   setval JWT_SIGNING_KEY "$(b64)"
@@ -92,6 +93,7 @@ esac
 ensure_env
 write_s3_json >/dev/null
 build_frontends
+fetch_website
 
 # 6. Start everything -----------------------------------------------------------------
 say "Building and starting the services (first build takes 5-10 minutes)"
@@ -140,6 +142,7 @@ cat <<INFO
   API            https://$API_HOST
   Admin console  https://$ADMIN_HOST
   Admin panel    https://$(getval PANEL_HOST)
+  Website        https://$(getval WEB_HOST)
   Media          https://$MEDIA_HOST
 
   Build the app with:   --dart-define=API_BASE_URL=https://$API_HOST

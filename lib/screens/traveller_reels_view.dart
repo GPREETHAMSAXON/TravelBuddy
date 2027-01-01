@@ -1,6 +1,7 @@
 import 'dart:math' show max;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
@@ -352,7 +353,10 @@ class _DestinationFeedCardState extends State<DestinationFeedCard>
     final options = VideoPlayerOptions(mixWithOthers: true);
     VideoPlayerController? controller;
     try {
-      if (path.startsWith('http')) {
+      if (path.startsWith('http') && kIsWeb) {
+        // Browsers cache videos themselves and can't play a saved file.
+        controller = VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: options);
+      } else if (path.startsWith('http')) {
         final file = await ReelVideos.file(path);
         if (!mounted) return;
         controller = VideoPlayerController.file(

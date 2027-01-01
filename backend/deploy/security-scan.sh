@@ -15,7 +15,7 @@ mkdir -p reports
 sudo chmod 777 reports
 stamp="$(date +%Y%m%d-%H%M)"
 summary=""
-for site in API_HOST PANEL_HOST ADMIN_HOST; do
+for site in API_HOST PANEL_HOST ADMIN_HOST WEB_HOST; do
   host="$(getval "$site")"
   [ -n "$host" ] || continue
   name="${site%_HOST}"; name="${name,,}"

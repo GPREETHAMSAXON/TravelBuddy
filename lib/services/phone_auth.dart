@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
+import '../web/web_config.dart';
+
 /// Phone codes through Firebase Authentication: Google sends the SMS and
 /// the app gets an ID token that proves the number, which the backend
 /// checks (POST /v1/auth/phone/firebase). The Firebase session itself is
@@ -20,7 +22,9 @@ class FirebasePhone {
   /// Whether this build has a Firebase project to send codes with.
   static Future<bool> available() async {
     if (_available != null) return _available!;
-    if (kIsWeb || !(defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+    // The website: Firebase with the web app's config and a reCAPTCHA check.
+    if (kIsWeb) return _available = await WebConfig.initFirebase();
+    if (!(defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
       return _available = false;
     }
     try {
@@ -45,6 +49,18 @@ class FirebasePhone {
     required void Function(FirebaseAuthException error) onFailed,
     int? resendToken,
   }) async {
+    if (kIsWeb) {
+      // Browsers: Firebase shows an invisible reCAPTCHA, then sends the SMS.
+      try {
+        final result = await FirebaseAuth.instance.signInWithPhoneNumber(phoneE164);
+        final id = 'web:${++_webSeq}';
+        _webResults[id] = result;
+        onCodeSent(id, null);
+      } on FirebaseAuthException catch (e) {
+        onFailed(e);
+      }
+      return;
+    }
     await FirebaseAuth.instance.verifyPhoneNumber(
       phoneNumber: phoneE164,
       timeout: const Duration(seconds: 60),
@@ -63,11 +79,24 @@ class FirebasePhone {
   }
 
   /// Checks a typed code and returns the ID token.
-  static Future<String> confirm(String verificationId, String code) =>
-      _token(PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code));
+  static Future<String> confirm(String verificationId, String code) async {
+    final web = _webResults[verificationId];
+    if (web != null) {
+      final result = await web.confirm(code);
+      _webResults.remove(verificationId);
+      return _idToken(result);
+    }
+    return _token(PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code));
+  }
 
-  static Future<String> _token(PhoneAuthCredential credential) async {
-    final result = await FirebaseAuth.instance.signInWithCredential(credential);
+  // Website sign-ins waiting for their code, by the ID given to onCodeSent.
+  static final Map<String, ConfirmationResult> _webResults = {};
+  static int _webSeq = 0;
+
+  static Future<String> _token(PhoneAuthCredential credential) async =>
+      _idToken(await FirebaseAuth.instance.signInWithCredential(credential));
+
+  static Future<String> _idToken(UserCredential result) async {
     final token = await result.user?.getIdToken(true);
     await FirebaseAuth.instance.signOut();
     if (token == null) {
@@ -94,6 +123,9 @@ class FirebasePhone {
         'billing-not-enabled',
         'app-not-authorized',
         'invalid-app-credential',
+        // The website's domain isn't authorised in Firebase, or reCAPTCHA failed.
+        'unauthorized-domain',
+        'captcha-check-failed',
         'missing-client-identifier',
         'internal-error',
       }.contains(e.code);

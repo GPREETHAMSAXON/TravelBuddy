@@ -1,0 +1,134 @@
+# Builds the website: the same Flutter app as the APK, compiled for
+# browsers. Every push to main that changes the app publishes it as a GitHub
+# pre-release "web-v<run number>" with travelbuddy-web.tar.gz attached;
+# ./update.sh on the server downloads the newest one into web-dist/.
+#
+# Pre-releases never become "latest", so the Android app's update check and
+# the "Get the app" link keep pointing at the newest APK.
+#
+# Firebase web settings (public, not secrets) come from web/firebase-web.json.
+# Pull requests are only built; nothing is published.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "backend/**"
+      - "content-admin/**"
+      - "android/**"
+      - "ios/**"
+      - "**.md"
+  pull_request:
+    paths-ignore:
+      - "backend/**"
+      - "content-admin/**"
+      - "android/**"
+      - "ios/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the pre-release
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The site calls the API on its own host (Caddy passes /v1 on), so the
+  # browser needs no cross-site requests. Legal pages stay on the API host.
+  WEB_URL: ${{ vars.WEB_URL || 'https://web.16-4-172-179.sslip.io' }}
+  API_URL: ${{ vars.API_BASE_URL || 'https://api.16-4-172-179.sslip.io' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build for browsers
+        run: |
+          extra=()
+          [ -n "${{ vars.GRIEVANCE_EMAIL }}" ] && extra+=(--dart-define=GRIEVANCE_EMAIL="${{ vars.GRIEVANCE_EMAIL }}")
+          [ -n "${{ vars.SUPPORT_EMAIL }}" ] && extra+=(--dart-define=SUPPORT_EMAIL="${{ vars.SUPPORT_EMAIL }}")
+          # --no-web-resources-cdn: the engine files are served by the site
+          # itself, so its Content-Security-Policy needs no Google CDN for them.
+          flutter build web --release --no-web-resources-cdn --base-href / \
+            --dart-define=API_BASE_URL="$WEB_URL" \
+            --dart-define=PRIVACY_URL="$API_URL/legal/privacy" \
+            --dart-define=TERMS_URL="$API_URL/legal/terms" \
+            --dart-define=APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/TravelBuddy.apk" \
+            --dart-define-from-file=web/firebase-web.json \
+            "${extra[@]}"
+
+      - name: Service worker settings
+        # The worker can't read build settings, so it gets them as a script.
+        run: |
+          python3 - <<'PY'
+          import json
+          c = json.load(open("web/firebase-web.json"))
+          cfg = None
+          if c.get("FIREBASE_WEB_API_KEY") and c.get("FIREBASE_WEB_APP_ID"):
+              cfg = {
+                  "apiKey": c["FIREBASE_WEB_API_KEY"],
+                  "appId": c["FIREBASE_WEB_APP_ID"],
+                  "projectId": c["FIREBASE_PROJECT_ID"],
+                  "messagingSenderId": c["FIREBASE_MESSAGING_SENDER_ID"],
+                  "authDomain": c["FIREBASE_PROJECT_ID"] + ".firebaseapp.com",
+              }
+          open("build/web/firebase-config.js", "w").write(
+              "// Written by .github/workflows/web.yml from web/firebase-web.json.\n"
+              f"self.TB_FIREBASE = {json.dumps(cfg)};\n")
+          PY
+          # The settings file itself is not needed on the site.
+          rm -f build/web/firebase-web.json
+
+      - name: Check the build
+        run: |
+          set -e
+          for f in index.html flutter_bootstrap.js main.dart.js firebase-messaging-sw.js firebase-config.js \
+                   vendor/maplibre-gl-6.4.1/maplibre-gl.mjs vendor/firebase-13.5.1/firebase-messaging-compat.js; do
+            test -s "build/web/$f" || { echo "::error::missing build/web/$f"; exit 1; }
+          done
+          # The engine must come from the site, not a CDN.
+          ls build/web/canvaskit/*.wasm >/dev/null
+          du -sh build/web
+
+      - name: Package
+        run: |
+          echo "web-v${{ github.run_number }} ${{ github.sha }}" > build/web/build.txt
+          mkdir -p dist && cp -r build/web dist/web
+          tar -czf travelbuddy-web.tar.gz -C dist web
+          ls -la travelbuddy-web.tar.gz
+
+      - name: Keep the build with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: TravelBuddy-web-${{ github.run_number }}
+          path: travelbuddy-web.tar.gz
+          retention-days: 14
+
+      - name: Publish pre-release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: web-v${{ github.run_number }}
+          name: Website ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: ${{ github.event.head_commit.message || 'Manual build' }}
+          files: travelbuddy-web.tar.gz
+          prerelease: true
+          make_latest: "false"

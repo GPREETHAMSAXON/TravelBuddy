@@ -107,6 +107,7 @@ services:
       MEDIA_HOST: ${MEDIA_HOST}
       ADMIN_HOST: ${ADMIN_HOST}
       PANEL_HOST: ${PANEL_HOST:?add PANEL_HOST to .env (./update.sh does it)}
+      WEB_HOST: ${WEB_HOST:?add WEB_HOST to .env (./update.sh does it)}
       ACME_EMAIL: ${ACME_EMAIL}
       # Shown on the privacy policy and terms; defaults to ACME_EMAIL.
       GRIEVANCE_EMAIL: ${GRIEVANCE_EMAIL:-${ACME_EMAIL}}
@@ -114,6 +115,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./admin-dist:/srv/admin:ro
       - ./panel-dist:/srv/panel:ro
+      - ./web-dist:/srv/web:ro
       - ./legal:/srv/legal:ro
       - caddydata:/data
       - caddyconfig:/config

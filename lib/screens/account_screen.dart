@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../web/web_config.dart';
 import '../api/api_error.dart';
 import 'bookings/notification_settings_screen.dart';
 import '../session/session.dart';
@@ -241,6 +243,10 @@ class _AccountScreenState extends State<AccountScreen> {
           subtitle: AppLocale.names[user.locale] ?? 'English',
           onTap: _pickLanguage,
         ),
+        if (kIsWeb)
+          tile(Icons.phone_android_rounded, 'Get the Android app',
+              subtitle: 'Background SOS, trip reminders and offline photos',
+              onTap: () => _open(Uri.parse(WebConfig.apkUrl))),
         const Divider(height: 32),
         tile(Icons.notifications_outlined, 'Notifications',
             subtitle: 'Messages, reminders, meal-time ideas, offers, quiet hours',

@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../api/messaging_api.dart';
 import '../api/token_store.dart';
+import '../app_nav.dart';
+import '../web/web_config.dart';
 import 'deep_links.dart';
 import 'notifier.dart';
 
@@ -31,6 +34,7 @@ class PushService {
 
   Future<void> _init() async {
     if (_ready) return;
+    if (kIsWeb) return _initWeb();
     if (kIsWeb || !(defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) return;
     try {
       await Firebase.initializeApp();
@@ -58,16 +62,41 @@ class PushService {
     }
   }
 
+  /// The website: the browser shows pushes while the tab is closed or hidden
+  /// (web/firebase-messaging-sw.js); while it is open, a bar at the bottom.
+  Future<void> _initWeb() async {
+    if (WebConfig.vapidKey.isEmpty || !await WebConfig.initFirebase()) return;
+    _ready = true;
+    FirebaseMessaging.onMessageOpenedApp.listen((m) {
+      final d = pushData(m.data, m.notification);
+      _opened(d, null, d['tb_link'] as String?);
+    });
+    FirebaseMessaging.onMessage.listen((m) {
+      final d = pushData(m.data, m.notification);
+      final context = appNavigatorKey.currentContext;
+      final title = d['tb_title'] as String?;
+      if (context == null || title == null) return;
+      final body = d['tb_body'] as String?;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(body == null || body.isEmpty ? title : '$title\n$body'),
+        duration: const Duration(seconds: 6),
+        action: d['tb_link'] == null
+            ? null
+            : SnackBarAction(label: 'Open', onPressed: () => _opened(d, null, d['tb_link'] as String?)),
+      ));
+    });
+  }
+
   /// After sign-in: ask permission (Android 13+, iOS) and register this device.
   Future<void> register(ApiClient api) async {
     _api = api;
     await _init();
     if (!_ready) return;
     try {
-      await Notifier.askPermission();
+      if (!kIsWeb) await Notifier.askPermission();
       final settings = await FirebaseMessaging.instance.requestPermission();
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance.getToken(vapidKey: kIsWeb ? WebConfig.vapidKey : null);
       if (token != null) await _send(token);
       _tokenSub ??= FirebaseMessaging.instance.onTokenRefresh.listen(_send);
     } catch (e) {
@@ -80,7 +109,7 @@ class PushService {
     if (api == null || !api.hasAccessToken) return;
     try {
       _deviceId = await MessagingApi(api).registerDevice(
-        platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+        platform: kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android'),
         fcmToken: token,
       );
       await SecureTokenStore.writeExtra(_deviceKey, _deviceId!);

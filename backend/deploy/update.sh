@@ -45,7 +45,8 @@ s3_changed="$(write_s3_json)"
 if [[ " $* " != *" --no-admin "* ]]; then
   build_frontends
 fi
-mkdir -p panel-dist
+mkdir -p panel-dist web-dist
+fetch_website
 
 ./backup.sh                       # a fresh backup before every update
 "${C[@]}" build

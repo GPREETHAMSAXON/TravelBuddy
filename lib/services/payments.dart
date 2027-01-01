@@ -7,6 +7,7 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../api/bookings_api.dart';
+import '../web/razorpay_checkout.dart';
 
 /// Pays for an accepted trip with Razorpay Checkout.
 ///
@@ -18,7 +19,7 @@ import '../api/bookings_api.dart';
 ///    confirms it too, so a dropped connection here does not lose the payment.
 class PaymentFlow {
   static bool get supported =>
-      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+      kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Returns the confirmed booking, or null when the user closed Checkout.
   /// Throws [ApiException] with a message to show on failure.
@@ -40,6 +41,20 @@ class PaymentFlow {
     if (!supported) {
       throw ApiException(status: 0, code: 'local', message: 'Payments work in the TravelBuddy app on Android and iOS.');
     }
+    final left = order.payBy?.difference(DateTime.now()).inSeconds;
+    final options = <String, Object?>{
+      'key': order.keyId,
+      'order_id': order.orderId,
+      'amount': order.amount,
+      'currency': order.currency,
+      'name': order.name,
+      'description': order.description,
+      'prefill': order.prefill,
+      'notes': order.notes,
+      'timeout': ?left?.clamp(60, 900),
+      'theme': {'color': '#FF5E36'},
+    };
+    if (kIsWeb) return _payOnWeb(bookings, order.orderId, options);
 
     final razorpay = Razorpay();
     final done = Completer<Booking?>();
@@ -76,23 +91,35 @@ class PaymentFlow {
       if (!done.isCompleted) done.complete(null);
     });
 
-    final left = order.payBy?.difference(DateTime.now()).inSeconds;
-    razorpay.open({
-      'key': order.keyId,
-      'order_id': order.orderId,
-      'amount': order.amount,
-      'currency': order.currency,
-      'name': order.name,
-      'description': order.description,
-      'prefill': order.prefill,
-      'notes': order.notes,
-      'timeout': ?left?.clamp(60, 900),
-      'theme': {'color': '#FF5E36'},
-    });
+    razorpay.open(options);
     try {
       return await done.future;
     } finally {
       razorpay.clear();
+    }
+  }
+
+  /// The website: Razorpay's checkout.js, then the same server check.
+  static Future<Booking?> _payOnWeb(BookingsApi bookings, String orderId, Map<String, Object?> options) async {
+    final WebCheckoutResult? r;
+    try {
+      r = await openWebCheckout(options);
+    } on WebCheckoutError catch (e) {
+      throw ApiException(status: 0, code: 'payment-failed', message: e.message);
+    }
+    if (r == null) return null;
+    try {
+      return await bookings.verifyPayment(
+        orderId: r.orderId.isEmpty ? orderId : r.orderId,
+        paymentId: r.paymentId,
+        signature: r.signature,
+      );
+    } on ApiException catch (e) {
+      throw ApiException(
+        status: e.status,
+        code: e.code,
+        message: 'Payment received. Confirming your trip can take a minute; pull to refresh.',
+      );
     }
   }
 }

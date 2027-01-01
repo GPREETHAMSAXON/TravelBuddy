@@ -20,6 +20,7 @@ class ReelVideos {
 
   /// Downloads a video ahead of time, so it starts at once when swiped to.
   static Future<void> preload(String url) async {
+    if (kIsWeb) return; // the website streams videos (see traveller_reels_view.dart)
     try {
       await file(url);
     } catch (error) {

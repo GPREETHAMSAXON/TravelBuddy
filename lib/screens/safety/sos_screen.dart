@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../web/app_only_note.dart';
 import '../../api/api_error.dart';
 import '../../api/profile_api.dart';
 import '../../l10n/app_locale.dart';
@@ -186,6 +187,10 @@ class _SosScreenState extends State<SosScreen> with SingleTickerProviderStateMix
               ),
               const SizedBox(height: 10),
               Text(tr('hold_for_sos'), textAlign: TextAlign.center, style: AppTheme.sans(color: AppTheme.slateText)),
+              const AppOnlyNote(
+                message: 'On the website, SOS shares your location only while this page stays open. '
+                    'The app keeps sharing it in the background.',
+              ),
               if (sos.error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

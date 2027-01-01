@@ -25,6 +25,7 @@ ensure_env() {
   local api; api="$(getval API_HOST)"
   [ -n "$(getval PANEL_HOST)" ] || setval PANEL_HOST "panel.${api#api.}"
   [ -n "$(getval CONTENT_S3_BUCKET)" ] || setval CONTENT_S3_BUCKET travelbuddy-content
+  [ -n "$(getval WEB_HOST)" ] || setval WEB_HOST "web.${api#api.}"
 }
 
 # s3.json: the API's key, and read-only access for everyone to the content
@@ -88,6 +89,48 @@ build_frontends() {
   fi
 }
 
+# The website (web-dist/): the newest "web-v<n>" release on GitHub, which
+# .github/workflows/web.yml builds and tests. Flutter is too big for this
+# server, so the site is built there, not here. Nothing changes when the
+# newest build is already here; a failed download keeps the current site.
+fetch_website() {
+  local repo api tag url tmp
+  repo="$(getval WEB_RELEASE_REPO || true)"
+  if [ -z "$repo" ]; then
+    repo="$(git -C .. remote get-url origin 2>/dev/null | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')"
+  fi
+  mkdir -p web-dist
+  [ -n "$repo" ] || { warn "No GitHub repo for the website; set WEB_RELEASE_REPO in .env"; return 0; }
+  say "Checking for a new website build ($repo)"
+  api="$(curl -fsS --max-time 20 "https://api.github.com/repos/$repo/releases?per_page=30" 2>/dev/null)" || {
+    warn "Could not reach GitHub; keeping the current website"; return 0; }
+  read -r tag url < <(printf '%s' "$api" | python3 -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if r["tag_name"].startswith("web-v") and not r["draft"]:
+        for a in r["assets"]:
+            if a["name"] == "travelbuddy-web.tar.gz":
+                print(r["tag_name"], a["browser_download_url"]); sys.exit()
+') || true
+  if [ -z "${tag:-}" ]; then
+    echo "  No website build published yet (the Website workflow makes one)"
+    return 0
+  fi
+  if [ "$(cat .web-version 2>/dev/null || true)" = "$tag" ] && [ -f web-dist/index.html ]; then
+    echo "  Website is up to date ($tag)"
+    return 0
+  fi
+  tmp="$(mktemp -d)"
+  if curl -fsSL --max-time 180 "$url" -o "$tmp/web.tar.gz" && tar -xzf "$tmp/web.tar.gz" -C "$tmp" && [ -f "$tmp/web/index.html" ]; then
+    refill web-dist "$tmp/web"
+    echo "$tag" > .web-version
+    ok "Website updated to $tag"
+  else
+    warn "The website download failed; keeping the current one"
+  fi
+  rm -rf "$tmp"
+}
+
 # Creates any missing bucket (media, identity documents, content).
 ensure_buckets() {
   say "Checking storage buckets"
@@ -111,18 +154,21 @@ ensure_buckets() {
 page_ok() {
   local body
   body="$(curl -fsS --max-time 15 "$1" 2>/dev/null)" || return 1
-  [[ "$body" == *'<div id="root"'* ]]
+  [[ "$body" == *'<div id="root"'* || "$body" == *'flutter_bootstrap.js'* ]]
 }
 
 # check_sites: loads the admin panel and the backend console after a deploy.
 # If either is missing, restarts Caddy once (it may hold an old folder) and
 # looks again; still missing stops the deploy with an error.
 check_sites() {
-  local hosts=("$(getval PANEL_HOST)" "$(getval ADMIN_HOST)") names=("Admin panel" "Backend console")
+  local hosts=("$(getval PANEL_HOST)" "$(getval ADMIN_HOST)" "$(getval WEB_HOST)")
+  local names=("Admin panel" "Backend console" "Website")
   local failed=() i
-  say "Checking the admin panel and console load"
-  for i in 0 1; do
+  say "Checking the admin panel, console and website load"
+  for i in 0 1 2; do
     [ -n "${hosts[$i]}" ] || continue
+    # No build published yet: nothing to check on the website.
+    [ "$i" = 2 ] && [ ! -f web-dist/index.html ] && continue
     page_ok "https://${hosts[$i]}/" || failed+=("$i")
   done
   if [ ${#failed[@]} -gt 0 ]; then
@@ -139,7 +185,7 @@ check_sites() {
       for i in "${still[@]}"; do
         printf '\n\033[1;31m  BROKEN: %s https://%s/ does not load.\033[0m\n' "${names[$i]}" "${hosts[$i]}" >&2
       done
-      echo "  Look at: ls -la panel-dist admin-dist; sudo docker compose -f docker-compose.prod.yml logs --tail 50 caddy" >&2
+      echo "  Look at: ls -la panel-dist admin-dist web-dist; sudo docker compose -f docker-compose.prod.yml logs --tail 50 caddy" >&2
       die "The deploy finished but a website is down (see above)."
     fi
   fi
