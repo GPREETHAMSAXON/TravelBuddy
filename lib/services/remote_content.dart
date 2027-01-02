@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/buddy_profile.dart';
 import '../models/home_content.dart';
 import '../models/map_content.dart';
 import '../models/vizag_reels.dart';
@@ -73,6 +74,27 @@ class RemoteContent<T> {
           'destination-images/',
     ),
     MapContent.bundled,
+  );
+
+  /// Verified buddies a traveller can choose. Null until they are loaded, as
+  /// no buddies are built into the app.
+  static final buddies = RemoteContent<List<BuddyProfile>?>._(
+    'buddies_v2',
+    const {
+      'app_buddies': {
+        'select': 'id,full_name,avatar_url,city,state,areas_covered,languages,'
+            'interests,guide_experience,about,available_days,hourly_rate,'
+            'half_day_rate,full_day_rate,photo_paths,headline,quote,'
+            'education,travels_with,highlights,age,rating,review_count,'
+            'trip_count',
+        'order': 'verified_at.asc,id.asc',
+      },
+    },
+    (tables) => [
+      for (final row in tables[0])
+        BuddyProfile.fromJson(row as Map<String, dynamic>),
+    ],
+    null,
   );
 
   /// The reels feed.

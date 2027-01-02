@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
+import '../models/buddy_profile.dart';
+import '../models/buddy_search.dart';
 import '../models/trip_cart_item.dart';
 import '../models/wishlist_store.dart';
+import '../services/remote_content.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_image.dart';
+import '../widgets/buddy_picker.dart';
 
 class TravellerPlaceOptionsScreen extends StatefulWidget {
   final String title;
@@ -52,10 +57,16 @@ class _TravellerPlaceOptionsScreenState
   ];
   int _selectedTimeIndex = 1; // 11:00 AM default
 
-  int _adults = 0;
-  int _children = 0;
-  int _infants = 0;
-  static const int _maxGuests = 6;
+  /// Starts as the buddy chosen on the Buddies tab, if they are still listed.
+  BuddyProfile? _buddy = _chosenOnBuddiesTab();
+
+  static BuddyProfile? _chosenOnBuddiesTab() {
+    final chosen = BuddySearch.instance.chosen;
+    final listed = RemoteContent.buddies.content.value;
+    if (chosen == null || listed == null) return chosen;
+    return listed.where((buddy) => buddy.id == chosen.id).firstOrNull;
+  }
+
 
   @override
   void initState() {
@@ -66,11 +77,6 @@ class _TravellerPlaceOptionsScreenState
       (i) => DateTime(now.year, now.month, now.day + i + 1),
     );
   }
-
-  int get _totalGuests => _adults + _children + _infants;
-
-  int get _totalPrice =>
-      (_adults * widget.adultPrice) + (_children * widget.childPrice);
 
   DateTime get _selectedDate =>
       _customPickedDate ?? _quickDates[_selectedDateIndex];
@@ -112,56 +118,7 @@ class _TravellerPlaceOptionsScreenState
     }
   }
 
-  void _incrementGuest(String type) {
-    if (_totalGuests >= _maxGuests) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Maximum $_maxGuests guests allowed per booking.',
-            style: AppTypography.notification(color: Colors.white),
-          ),
-          backgroundColor: AppTheme.darkNavy,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-      return;
-    }
-    setState(() {
-      if (type == 'adult') _adults++;
-      if (type == 'child') _children++;
-      if (type == 'infant') _infants++;
-    });
-  }
-
-  void _decrementGuest(String type) {
-    setState(() {
-      if (type == 'adult' && _adults > 0) _adults--;
-      if (type == 'child' && _children > 0) _children--;
-      if (type == 'infant' && _infants > 0) _infants--;
-    });
-  }
-
   void _handleAddToCart() {
-    if (_totalGuests == 0) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Please select at least 1 Adult or Child to add to cart.',
-            style: AppTypography.notification(color: Colors.white),
-          ),
-          backgroundColor: AppTheme.primaryRed,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-      return;
-    }
-
     final item = TripCartItem(
       id: '${widget.title}_${DateTime.now().millisecondsSinceEpoch}',
       title: widget.title,
@@ -169,12 +126,14 @@ class _TravellerPlaceOptionsScreenState
       imagePath: widget.imagePath,
       dateLabel: _formatFullDate(_selectedDate),
       timeslot: _timeslots[_selectedTimeIndex],
-      adults: _adults,
-      children: _children,
-      infants: _infants,
-      totalPrice: _totalPrice,
+      // One trip is for the traveller who is booking it.
+      adults: 1,
+      children: 0,
+      infants: 0,
+      totalPrice: widget.adultPrice,
       startDate: _selectedDate,
       endDate: _selectedDate,
+      buddy: _buddy,
     );
 
     TripCartStore.instance.addItem(item);
@@ -334,69 +293,76 @@ class _TravellerPlaceOptionsScreenState
         ),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF1E6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFAD7BF)),
-              ),
-              child: const Icon(
-                Icons.account_balance_wallet_outlined,
-                color: AppTheme.primaryOrange,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Total',
-                  style: AppTypography.label(color: AppTheme.slateText),
-                ),
-                Text(
-                  '₹$_totalPrice',
-                  style: AppTypography.priceLarge(
-                    color: AppTheme.primaryOrange,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: _handleAddToCart,
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 28),
+            if (AppFeatures.tripPricing) ...[
+              Container(
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryRed.withValues(alpha: 0.30),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  color: const Color(0xFFFFF1E6),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFAD7BF)),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.shopping_cart_outlined,
-                      color: Colors.white,
-                      size: 18,
+                child: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: AppTheme.primaryOrange,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Total',
+                    style: AppTypography.label(color: AppTheme.slateText),
+                  ),
+                  Text(
+                    '₹${widget.adultPrice}',
+                    style: AppTypography.priceLarge(
+                      color: AppTheme.primaryOrange,
+                      height: 1.1,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Add to Cart',
-                      style: AppTypography.buttonLarge(color: Colors.white),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const Spacer(),
+            ],
+            // Fills the bar when there is no price beside it.
+            Expanded(
+              flex: AppFeatures.tripPricing ? 0 : 1,
+              child: GestureDetector(
+                onTap: _handleAddToCart,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.30),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.shopping_cart_outlined,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Add to Cart',
+                        style: AppTypography.buttonLarge(color: Colors.white),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -694,73 +660,32 @@ class _TravellerPlaceOptionsScreenState
 
           const SizedBox(height: 20),
 
-          // 4. SELECT QUANTITY
+          // 4. AVAILABLE BUDDIES
           Row(
             children: [
               const Icon(
-                Icons.people_outline_rounded,
+                Icons.groups_rounded,
                 color: AppTheme.primaryOrange,
                 size: 18,
               ),
               const SizedBox(width: 7),
-              Text(
-                'Select Quantity',
-                style: AppTypography.sectionTitle(color: AppTheme.darkNavy),
-              ),
-              const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  '(Max $_maxGuests per booking)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label(color: AppTheme.slateText),
+                  'Available Buddies',
+                  style: AppTypography.sectionTitle(color: AppTheme.darkNavy),
                 ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '(Optional)',
+                style: AppTypography.label(color: AppTheme.slateText),
               ),
             ],
           ),
           const SizedBox(height: 10),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFFBF7),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppTheme.softBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFDC9566).withValues(alpha: 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                _buildQuantityRow(
-                  label: 'Adult (12+)',
-                  priceLabel: '₹${widget.adultPrice}',
-                  count: _adults,
-                  onMinus: () => _decrementGuest('adult'),
-                  onPlus: () => _incrementGuest('adult'),
-                ),
-                const Divider(height: 1, color: Color(0xFFF3E4D6)),
-                _buildQuantityRow(
-                  label: 'Child (5–11)',
-                  priceLabel: '₹${widget.childPrice}',
-                  count: _children,
-                  onMinus: () => _decrementGuest('child'),
-                  onPlus: () => _incrementGuest('child'),
-                ),
-                const Divider(height: 1, color: Color(0xFFF3E4D6)),
-                _buildQuantityRow(
-                  label: 'Infant (0–4)',
-                  priceLabel: 'Free',
-                  count: _infants,
-                  onMinus: () => _decrementGuest('infant'),
-                  onPlus: () => _incrementGuest('infant'),
-                ),
-              ],
-            ),
+          BuddyPicker(
+            selected: _buddy,
+            onChanged: (buddy) => setState(() => _buddy = buddy),
           ),
         ],
       ),
@@ -822,7 +747,9 @@ class _TravellerPlaceOptionsScreenState
           ),
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: AppFeatures.tripPricing
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
@@ -836,83 +763,19 @@ class _TravellerPlaceOptionsScreenState
                 color: selected ? AppTheme.primaryOrange : AppTheme.darkNavy,
               ),
             ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '₹${widget.adultPrice}',
-                maxLines: 1,
-                style: AppTypography.label(
-                  color: selected ? AppTheme.primaryOrange : AppTheme.slateText,
+            if (AppFeatures.tripPricing) ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '₹${widget.adultPrice}',
+                  maxLines: 1,
+                  style: AppTypography.label(
+                    color: selected ? AppTheme.primaryOrange : AppTheme.slateText,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuantityRow({
-    required String label,
-    required String priceLabel,
-    required int count,
-    required VoidCallback onMinus,
-    required VoidCallback onPlus,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: AppTypography.body(color: AppTheme.darkNavy),
-            ),
-          ),
-          Text(
-            priceLabel,
-            style: AppTypography.price(color: AppTheme.darkNavy),
-          ),
-          const SizedBox(width: 16),
-          _qtyBtn(Icons.remove_rounded, onMinus, enabled: count > 0),
-          SizedBox(
-            width: 30,
-            child: Center(
-              child: Text(
-                '$count',
-                style: AppTypography.input(color: AppTheme.darkNavy),
-              ),
-            ),
-          ),
-          _qtyBtn(
-            Icons.add_rounded,
-            onPlus,
-            enabled: _totalGuests < _maxGuests,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _qtyBtn(IconData icon, VoidCallback onTap, {bool enabled = true}) {
-    return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF1E6),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: enabled
-                ? const Color(0xFFFAD7BF)
-                : AppTheme.softBorder.withValues(alpha: 0.6),
-          ),
-        ),
-        child: Icon(
-          icon,
-          size: 16,
-          color: enabled ? AppTheme.primaryOrange : AppTheme.slateText,
         ),
       ),
     );

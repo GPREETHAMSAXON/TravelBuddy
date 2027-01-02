@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:travelbuddy/app_features.dart';
 import 'package:travelbuddy/main.dart';
 import 'package:travelbuddy/screens/screen1_login.dart';
 import 'package:travelbuddy/widgets/login_input_field.dart';
@@ -51,14 +52,25 @@ void main() {
         await tester.pumpAndSettle();
 
         final fields = find.byType(LoginInputField);
+        // The Traveller / Buddy choice comes first when it is shown.
         expect(
           tester.getTopLeft(fields.first).dy - tester.getBottomLeft(photo).dy,
-          20,
+          AppFeatures.buddyPortal ? greaterThan(20) : 20,
         );
         expect(tester.getSize(fields.at(0)).height,
             tester.getSize(fields.at(1)).height);
         expect(tester.takeException(), isNull, reason: '$width at $scale');
-        // SHOT
+        if (AppFeatures.buddyPortal) {
+          await tester.tap(find.text('Buddy Portal'));
+          await tester.pumpAndSettle();
+          expect(fields, findsNWidgets(2));
+          expect(find.text('Mobile Number'), findsNothing);
+          expect(find.text('Contact Support'), findsOneWidget);
+          expect(find.text('New to Travel Buddy?'),
+              AppFeatures.buddySignUp ? findsOneWidget : findsNothing);
+          expect(tester.takeException(), isNull,
+              reason: 'Buddy, $width at $scale');
+        }
       }
     }
   });

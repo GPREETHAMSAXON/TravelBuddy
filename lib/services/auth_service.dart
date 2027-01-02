@@ -7,7 +7,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../firebase/firebase_config.dart';
+import '../models/buddy_search.dart';
 import 'booking_service.dart';
+import 'buddy_service.dart';
 import '../app_features.dart';
 import 'role_sync_service.dart';
 import 'sos_service.dart';
@@ -78,6 +80,11 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+class _SessionEnded extends AuthException {
+  const _SessionEnded()
+      : super('session-ended', 'Your session has ended. Please sign in again.');
+}
+
 /// The interface used by the UI. Keeping this separate from [AuthService]
 /// makes it possible to inject a fake controller in widget tests.
 abstract class AuthController extends ChangeNotifier {
@@ -125,6 +132,12 @@ abstract class AuthController extends ChangeNotifier {
 
   Future<void> sendPasswordResetEmail(String email);
 
+  /// Emails the signed-in user a link that verifies their address.
+  Future<void> sendEmailVerification();
+
+  /// Asks Firebase whether the link has been opened, and updates [currentUser].
+  Future<bool> refreshEmailVerified();
+
   Future<void> signOut();
 }
 
@@ -144,6 +157,7 @@ class AuthService extends AuthController {
   static const String _roleUidKey = 'auth.roleUid';
   static const String _rememberMeKey = 'auth.rememberMe';
   static const String _pendingSetupUidKey = 'auth.pendingSetupUid';
+  static const Duration _verificationLimit = Duration(seconds: 15);
 
   final FirebaseAuth? _firebaseAuth;
   final GoogleSignIn _googleSignIn;
@@ -239,9 +253,7 @@ class AuthService extends AuthController {
           await _clearStoredRole();
         } else {
           _applyUser(existingUser, restoredRole);
-          unawaited(
-            RoleSyncService.report(existingUser, restoredRole.storageValue),
-          );
+          _reportRole(existingUser, restoredRole);
         }
       }
     } on FirebaseException catch (error) {
@@ -306,12 +318,19 @@ class AuthService extends AuthController {
     return role;
   }
 
+  /// Buddies are recorded when their portal opens, after their email is
+  /// verified. See BuddyService.
+  void _reportRole(User user, UserRole role) {
+    if (role == UserRole.buddy) return;
+    unawaited(RoleSyncService.report(user, role.storageValue));
+  }
+
   Future<void> _persistRole(
     User user,
     UserRole role,
     bool rememberMe,
   ) async {
-    unawaited(RoleSyncService.report(user, role.storageValue));
+    _reportRole(user, role);
     _rememberMe = rememberMe;
     final preferences = _preferences;
     if (preferences == null) return;
@@ -537,6 +556,14 @@ class AuthService extends AuthController {
         );
       }
       if (user.uid == _pendingSetupUid) await _setPendingSetupUid(null);
+      if (role == UserRole.buddy && !user.emailVerified) {
+        try {
+          await user.sendEmailVerification();
+        } catch (error) {
+          // The next screen can send it again.
+          debugPrint('Could not send verification email: $error');
+        }
+      }
       await _persistRole(user, role, rememberMe);
       _applyUser(user, role);
       return AuthUser.fromFirebase(user);
@@ -651,6 +678,52 @@ class AuthService extends AuthController {
   }
 
   @override
+  Future<void> sendEmailVerification() async {
+    await _ensureReady();
+    try {
+      final user = _auth!.currentUser;
+      if (user == null) throw const _SessionEnded();
+      await user.sendEmailVerification().timeout(_verificationLimit);
+    } on AuthException {
+      rethrow;
+    } on FirebaseAuthException catch (error) {
+      throw _mapFirebaseAuthException(error);
+    } catch (error) {
+      debugPrint('Verification email error: $error');
+      throw const AuthException(
+        'verification-email-failed',
+        'Could not send the link. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<bool> refreshEmailVerified() async {
+    await _ensureReady();
+    try {
+      await _auth!.currentUser?.reload().timeout(_verificationLimit);
+      final user = _auth!.currentUser;
+      final role = _role;
+      if (user == null || role == null) throw const _SessionEnded();
+      if (!user.emailVerified) return false;
+      // The server reads this from the token, so the old one is replaced.
+      await user.getIdToken(true).timeout(_verificationLimit);
+      _applyUser(user, role);
+      return true;
+    } on AuthException {
+      rethrow;
+    } on FirebaseAuthException catch (error) {
+      throw _mapFirebaseAuthException(error);
+    } catch (error) {
+      debugPrint('Verification check error: $error');
+      throw const AuthException(
+        'verification-check-failed',
+        'Could not check your email. Please try again.',
+      );
+    }
+  }
+
+  @override
   Future<void> completeProfileSetup() async {
     if (!needsProfileSetup) return;
     _googleCredential = null;
@@ -697,6 +770,8 @@ class AuthService extends AuthController {
   Future<void> signOut() async {
     SosService.instance.stop();
     BookingService.instance.clear();
+    BuddyService.instance.clear();
+    unawaited(BuddySearch.instance.clear());
     if (!_initialized) await initialize();
     _setBusy(true);
     try {

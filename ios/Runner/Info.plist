@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Travel Buddy uses the camera for your profile photo, ID photos and selfie.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Travel Buddy lets you choose photos for your profile and ID check.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Travel Buddy shares your location with our safety team when you send an SOS alert.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

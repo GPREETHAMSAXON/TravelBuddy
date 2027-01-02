@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/home_content.dart';
 import '../models/map_content.dart';
 import '../models/traveller_registration_data.dart';
@@ -13,6 +14,8 @@ import '../widgets/category_icons.dart';
 import '../widgets/reels_icon.dart';
 import 'traveller_ai_assistant.dart';
 import 'traveller_booking_step1_complete.dart';
+import 'traveller_booking_step2_details.dart';
+import 'traveller_buddies_screen.dart';
 import 'traveller_explore_map_screen.dart';
 import 'traveller_home_section_screen.dart';
 import 'traveller_place_options_screen.dart';
@@ -34,7 +37,10 @@ class TravellerHomeScreen extends StatefulWidget {
 class _TravellerHomeScreenState extends State<TravellerHomeScreen>
     with WidgetsBindingObserver {
   HomeItem? _selectedCategory; // Nothing is selected until it is tapped.
-  // Open straight into Reels (index 3) when Traveller page loads
+  static const _buddiesTab = 5;
+
+  // Open straight into Reels (index 3) when Traveller page loads. Reels has no
+  // tab of its own: it is opened from Home.
   int _selectedNavIndex = 3;
   late TextEditingController _searchCtrl;
   PageController? _bannerController;
@@ -101,6 +107,25 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
     if (result != null && mounted) {
       _onBottomNavTapped(result);
     }
+  }
+
+  /// A buddy's package has no add-ons to choose from.
+  void _startBooking(TripCartItem item) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => item.package == null
+            ? TravellerCompleteBookingScreen(
+                item: item,
+                registrationData: widget.data,
+              )
+            : TravellerDetailsBookingScreen(
+                item: item,
+                registrationData: widget.data,
+                finalAmount: item.totalPrice,
+                selectedAddons: const [],
+              ),
+      ),
+    );
   }
 
   void _showCartSheet() {
@@ -192,14 +217,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
                           return GestureDetector(
                             onTap: () {
                               Navigator.pop(ctx);
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => TravellerCompleteBookingScreen(
-                                    item: item,
-                                    registrationData: widget.data,
-                                  ),
-                                ),
-                              );
+                              _startBooking(item);
                             },
                             child: Container(
                             padding: const EdgeInsets.all(12),
@@ -238,7 +256,9 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${item.guestSummary} • ₹${item.totalPrice}',
+                                        item.hasPrice
+                                            ? '${item.guestSummary} • ${rupees(item.totalPrice)}'
+                                            : item.guestSummary,
                                         style: AppTypography.price(color: AppTheme.primaryOrange),
                                       ),
                                     ],
@@ -274,17 +294,10 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
                         onPressed: () {
                           final firstItem = cartItems.first;
                           Navigator.pop(ctx);
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => TravellerCompleteBookingScreen(
-                                item: firstItem,
-                                registrationData: widget.data,
-                              ),
-                            ),
-                          );
+                          _startBooking(firstItem);
                         },
                         child: Text(
-                          'Proceed to Booking (${cartItems.length} Item${cartItems.length > 1 ? 's' : ''} • ₹$total)',
+                          'Proceed to Booking (${cartItems.length} Item${cartItems.length > 1 ? 's' : ''}${AppFeatures.tripPricing ? ' • ₹$total' : ''})',
                           style: AppTypography.button(color: Colors.white),
                         ),
                       ),
@@ -447,6 +460,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
     final isReels = _selectedNavIndex == 3;
     final isSos = _selectedNavIndex == 2;
     final isProfile = _selectedNavIndex == 4;
+    final isBuddies = _selectedNavIndex == _buddiesTab;
     return Scaffold(
       extendBody: true,
       backgroundColor: isReels ? const Color(0xFF0C0A09) : const Color(0xFFFAEEE2),
@@ -454,6 +468,11 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
           ? TravellerReelsView(
               onBackToHome: () => setState(() => _selectedNavIndex = 0),
             )
+          : isBuddies
+              ? TravellerBuddiesScreen(
+                  onOpenCart: _showCartSheet,
+                  onBackToHome: () => setState(() => _selectedNavIndex = 0),
+                )
           : isWishlist
               ? TravellerWishlistScreen(
                   onBackToHome: () => setState(() => _selectedNavIndex = 0),
@@ -895,6 +914,9 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
                 const SizedBox(height: 16),
               ],
 
+              _buildReelsCard(),
+              const SizedBox(height: 20),
+
               if (experiences.isNotEmpty) ...[
                 // 4. FEATURED EXPERIENCES SECTION
                 Padding(
@@ -1299,10 +1321,10 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
 
                     Expanded(
                       child: _buildNavItem(
-                        index: 3,
-                        icon: Icons.smart_display_outlined,
-                        activeIcon: Icons.smart_display_rounded,
-                        label: 'Reels',
+                        index: _buddiesTab,
+                        icon: Icons.people_outline_rounded,
+                        activeIcon: Icons.people_rounded,
+                        label: 'Buddies',
                       ),
                     ),
                     Expanded(
@@ -1387,6 +1409,57 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
     );
   }
 
+  Widget _buildReelsCard() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Semantics(
+          button: true,
+          child: GestureDetector(
+            onTap: () => _onBottomNavTapped(3),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.inputBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppTheme.softBorder),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.primaryGradient,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const Center(
+                      child: ReelsShortsIcon(color: Colors.white, size: 22),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Watch Reels', style: AppTypography.itemTitle()),
+                        Text(
+                          'Short videos of places to visit',
+                          style:
+                              AppTypography.caption(color: AppTheme.slateText),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.primaryOrange,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _buildBannerDayPill(String label, int days) {
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
@@ -1428,17 +1501,11 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          index == 3
-              ? ReelsShortsIcon(
-                  color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
-                  filled: isSelected,
-                  size: 22,
-                )
-              : Icon(
-                  isSelected ? activeIcon : icon,
-                  color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
-                  size: 22,
-                ),
+          Icon(
+            isSelected ? activeIcon : icon,
+            color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
+            size: 22,
+          ),
                                                                 const SizedBox(height: 3),
           Text(
             label,
@@ -1771,7 +1838,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (item.isBookable)
+                      if (AppFeatures.tripPricing && item.isBookable)
                         RichText(
                           text: TextSpan(
                             children: [

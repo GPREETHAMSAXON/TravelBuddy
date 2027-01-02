@@ -10,9 +10,9 @@ import '../theme/app_typography.dart';
 import '../widgets/google_logo.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/login_input_field.dart';
+import 'buddy_home.dart';
 import 'screen0_onboarding.dart';
-import 'screen2_identity.dart';
-import 'screen5_dashboard.dart';
+import 'screen3_personal_details.dart';
 import 'traveller_screen2_profile.dart';
 import 'traveller_screen7_home.dart';
 
@@ -26,7 +26,6 @@ class Screen1Login extends StatefulWidget {
 
 class _Screen1LoginState extends State<Screen1Login> {
   late TextEditingController _emailController;
-  late TextEditingController _phoneController;
   late TextEditingController _passwordController;
   bool _obscurePassword = true;
   bool _rememberMe = true;
@@ -46,7 +45,6 @@ class _Screen1LoginState extends State<Screen1Login> {
   void initState() {
     super.initState();
     _emailController = TextEditingController();
-    _phoneController = TextEditingController();
     _passwordController = TextEditingController();
   }
 
@@ -57,7 +55,6 @@ class _Screen1LoginState extends State<Screen1Login> {
     _didSyncInitialFields = true;
     final data = RegistrationScope.of(context);
     _emailController.text = data.loginEmail;
-    _phoneController.text = data.loginPhone;
     _rememberMe = data.rememberMe;
     _isBuddyPortal = AppFeatures.buddyPortal &&
         (widget.isBuddyPortal ?? data.isBuddyPortalActive);
@@ -66,7 +63,6 @@ class _Screen1LoginState extends State<Screen1Login> {
   @override
   void dispose() {
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -118,7 +114,6 @@ class _Screen1LoginState extends State<Screen1Login> {
   void _navigateToHome(UserRole role, AuthUser user) {
     final data = RegistrationScope.of(context);
     data.loginEmail = _emailController.text.trim();
-    data.loginPhone = _phoneController.text.trim();
     data.rememberMe = _rememberMe;
     data.isBuddyPortalActive = role == UserRole.buddy;
 
@@ -133,7 +128,7 @@ class _Screen1LoginState extends State<Screen1Login> {
       }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
-          builder: (context) => const Screen5BuddyDashboard(),
+          builder: (context) => const BuddyHome(),
         ),
         (route) => false,
       );
@@ -244,11 +239,11 @@ class _Screen1LoginState extends State<Screen1Login> {
     );
   }
 
-  // Clicking "New to Travel Buddy?" navigates to Registration / Verification Flow (Screen 2)
+  // The ID photos are asked for in the portal, once there is an account.
   void _onNewToTravelBuddyPressed() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => const Screen2IdentityVerification(),
+        builder: (context) => const Screen3PersonalDetails(),
       ),
     );
   }
@@ -630,7 +625,14 @@ class _Screen1LoginState extends State<Screen1Login> {
 
                         // Subtitle
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 205),
+                          // Four lines, so the form stays put when switching.
+                          constraints: BoxConstraints(
+                            maxWidth: 205,
+                            minHeight:
+                                MediaQuery.textScalerOf(context).scale(12) *
+                                    1.5 *
+                                    4,
+                          ),
                           child: Text(
                             _isBuddyPortal
                                 ? 'Manage trips, connect with travellers and create memorable experiences together.'
@@ -693,26 +695,30 @@ class _Screen1LoginState extends State<Screen1Login> {
                                         ]
                                       : null,
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.person_outline_rounded,
-                                      size: 18,
-                                      color: !_isBuddyPortal
-                                          ? Colors.white
-                                          : AppTheme.slateText,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Traveller Login',
-                                      style: AppTypography.button(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 18,
                                         color: !_isBuddyPortal
                                             ? Colors.white
                                             : AppTheme.slateText,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Traveller Login',
+                                        style: AppTypography.button(
+                                          color: !_isBuddyPortal
+                                              ? Colors.white
+                                              : AppTheme.slateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -746,26 +752,30 @@ class _Screen1LoginState extends State<Screen1Login> {
                                         ]
                                       : null,
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.groups_rounded,
-                                      size: 19,
-                                      color: _isBuddyPortal
-                                          ? Colors.white
-                                          : AppTheme.slateText,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Buddy Portal',
-                                      style: AppTypography.button(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.groups_rounded,
+                                        size: 19,
                                         color: _isBuddyPortal
                                             ? Colors.white
                                             : AppTheme.slateText,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Buddy Portal',
+                                        style: AppTypography.button(
+                                          color: _isBuddyPortal
+                                              ? Colors.white
+                                              : AppTheme.slateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -785,16 +795,6 @@ class _Screen1LoginState extends State<Screen1Login> {
                     controller: _emailController,
                     icon: Icons.mail_outline_rounded,
                   ),
-                  if (_isBuddyPortal) ...[
-                    const SizedBox(height: 14),
-                    LoginInputField(
-                      label: 'Mobile Number',
-                      hint: 'Enter your mobile number',
-                      keyboardType: TextInputType.phone,
-                      controller: _phoneController,
-                      icon: Icons.phone_outlined,
-                    ),
-                  ],
                   const SizedBox(height: 14),
 
                   LoginInputField(
@@ -985,7 +985,7 @@ class _Screen1LoginState extends State<Screen1Login> {
                   const SizedBox(height: 24),
 
                   // Footer: If Traveller mode, show "New Traveller?" & "Contact Support" links + badges
-                  // If Buddy mode, show New to Travel Buddy? / Contact Support
+                  // If Buddy mode, show Contact Support (and sign-up when it is enabled)
                   if (!_isBuddyPortal) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1050,39 +1050,44 @@ class _Screen1LoginState extends State<Screen1Login> {
                       ),
                     ),
                   ] else
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        GestureDetector(
-                          onTap: _onNewToTravelBuddyPressed,
-                          child: Text(
-                            'New to Travel Buddy?',
-                            style: AppTypography.buttonSmall(
-                              color: AppTheme.primaryOrange,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        GestureDetector(
-                          onTap: _showContactSupportModal,
-                          child: Row(
-                            children: [
-                              Text(
-                                'Contact Support',
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (AppFeatures.buddySignUp) ...[
+                            GestureDetector(
+                              onTap: _onNewToTravelBuddyPressed,
+                              child: Text(
+                                'New to Travel Buddy?',
                                 style: AppTypography.buttonSmall(
                                   color: AppTheme.primaryOrange,
                                 ),
                               ),
-                              const SizedBox(width: 3),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 13,
-                                color: AppTheme.primaryOrange,
-                              ),
-                            ],
+                            ),
+                            const SizedBox(width: 16),
+                          ],
+                          GestureDetector(
+                            onTap: _showContactSupportModal,
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Contact Support',
+                                  style: AppTypography.buttonSmall(
+                                    color: AppTheme.primaryOrange,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 13,
+                                  color: AppTheme.primaryOrange,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   const SizedBox(height: 32),
                 ],

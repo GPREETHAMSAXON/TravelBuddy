@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../app_features.dart';
 import '../models/traveller_registration_data.dart';
 import '../models/wishlist_store.dart';
 import '../services/auth_scope.dart';
@@ -1524,7 +1525,9 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
                         ),
                       ),
                       title: Text(
-                        'Trip & Price Alerts',
+                        AppFeatures.tripPricing
+                            ? 'Trip & Price Alerts'
+                            : 'Trip Alerts',
                         style: AppTypography.itemTitle(color: AppTheme.darkNavy),
                       ),
                       subtitle: Text(

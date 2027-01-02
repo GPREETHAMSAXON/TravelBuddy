@@ -7,6 +7,7 @@ import 'package:travelbuddy/screens/screen1_login.dart';
 import 'package:travelbuddy/screens/screen5_dashboard.dart';
 import 'package:travelbuddy/screens/traveller_screen2_profile.dart';
 import 'package:travelbuddy/services/auth_service.dart';
+import 'package:travelbuddy/services/buddy_service.dart';
 
 class FakeAuthService extends AuthController {
   FakeAuthService({bool initialized = true, this.newGoogleUser = false})
@@ -69,6 +70,7 @@ class FakeAuthService extends AuthController {
       uid: 'google-user-1',
       email: 'priya.sharma@example.com',
       displayName: 'Priya Sharma',
+      emailVerified: true,
       isNewUser: newGoogleUser,
     );
     _pendingSetup = newGoogleUser && role == UserRole.traveller;
@@ -120,8 +122,29 @@ class FakeAuthService extends AuthController {
     lastResetEmail = email;
   }
 
+  /// What Firebase would say once the link in the email has been opened.
+  bool linkOpened = false;
+  int verificationEmails = 0;
+
+  @override
+  Future<void> sendEmailVerification() async => verificationEmails++;
+
+  @override
+  Future<bool> refreshEmailVerified() async {
+    if (!linkOpened) return false;
+    _user = AuthUser(
+      uid: _user!.uid,
+      email: _user!.email,
+      displayName: _user!.displayName,
+      emailVerified: true,
+    );
+    notifyListeners();
+    return true;
+  }
+
   @override
   Future<void> signOut() async {
+    BuddyService.instance.clear();
     _user = null;
     _role = null;
     notifyListeners();
@@ -185,6 +208,19 @@ void main() {
 
   testWidgets('Google sign-in uses the selected Buddy role and enters dashboard',
       (WidgetTester tester) async {
+    final original = BuddyService.instance;
+    addTearDown(() => BuddyService.instance = original);
+    BuddyService.instance = BuddyService(
+      send: (_) async => {
+        'buddy': {
+          'full_name': 'Priya Sharma',
+          'phone_number': '9000000000',
+          'city': 'Visakhapatnam',
+          'languages': ['Telugu'],
+          'id_submitted_at': '2026-12-31T10:00:00Z',
+        },
+      },
+    );
     final auth = FakeAuthService();
     await tester.pumpWidget(TravelBuddyApp(authService: auth));
     await tester.pumpAndSettle();

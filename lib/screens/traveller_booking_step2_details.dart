@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/traveller_registration_data.dart';
 import '../models/trip_booking.dart';
 import '../models/trip_cart_item.dart';
@@ -398,7 +399,9 @@ class _TravellerDetailsBookingScreenState
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  'Continue to Payment',
+                  AppFeatures.tripPricing && widget.item.package == null
+                      ? 'Continue to Payment'
+                      : 'Review Booking',
                   style: AppTypography.buttonLarge(color: Colors.white),
                 ),
                 const SizedBox(width: 8),

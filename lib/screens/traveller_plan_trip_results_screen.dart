@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/traveller_registration_data.dart';
 import '../models/trip_cart_item.dart';
 import '../models/wishlist_store.dart';
@@ -424,45 +425,47 @@ class _TravellerPlanTripResultsScreenState
                     '${results.length} experiences',
                     style: AppTypography.input(color: AppTheme.slateText),
                   ),
-                  PopupMenuButton<String>(
-                    onSelected: (v) => setState(() => _sortBy = v),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'Recommended',
-                        child: Text('Recommended'),
-                      ),
-                      PopupMenuItem(
-                        value: 'Price: Low to High',
-                        child: Text('Price: Low to High'),
-                      ),
-                      PopupMenuItem(
-                        value: 'Price: High to Low',
-                        child: Text('Price: High to Low'),
-                      ),
-                    ],
-                    child: Row(
-                      children: [
-                        Text(
-                          'Sort by  ',
-                          style: AppTypography.input(color: AppTheme.slateText),
+                  if (AppFeatures.tripPricing) ...[
+                    PopupMenuButton<String>(
+                      onSelected: (v) => setState(() => _sortBy = v),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'Recommended',
+                          child: Text('Recommended'),
                         ),
-                        const Icon(
-                          Icons.swap_vert_rounded,
-                          size: 16,
-                          color: AppTheme.darkNavy,
+                        PopupMenuItem(
+                          value: 'Price: Low to High',
+                          child: Text('Price: Low to High'),
                         ),
-                        Text(
-                          ' $_sortBy',
-                          style: AppTypography.buttonSmall(color: AppTheme.darkNavy),
-                        ),
-                        const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 16,
-                          color: AppTheme.darkNavy,
+                        PopupMenuItem(
+                          value: 'Price: High to Low',
+                          child: Text('Price: High to Low'),
                         ),
                       ],
+                      child: Row(
+                        children: [
+                          Text(
+                            'Sort by  ',
+                            style: AppTypography.input(color: AppTheme.slateText),
+                          ),
+                          const Icon(
+                            Icons.swap_vert_rounded,
+                            size: 16,
+                            color: AppTheme.darkNavy,
+                          ),
+                          Text(
+                            ' $_sortBy',
+                            style: AppTypography.buttonSmall(color: AppTheme.darkNavy),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: AppTheme.darkNavy,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -710,18 +713,20 @@ class _TravellerPlanTripResultsScreenState
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        '₹${exp.price}',
-                        style: AppTypography.price(
-                          color: AppTheme.primaryOrange,
-                          height: 1.05,
+                      if (AppFeatures.tripPricing) ...[
+                        Text(
+                          '₹${exp.price}',
+                          style: AppTypography.price(
+                            color: AppTheme.primaryOrange,
+                            height: 1.05,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'per person',
-                        style: AppTypography.labelSmall(color: AppTheme.slateText),
-                      ),
-                      const SizedBox(height: 10),
+                        Text(
+                          'per person',
+                          style: AppTypography.labelSmall(color: AppTheme.slateText),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       GestureDetector(
                         onTap: () => _quickAddToCart(exp),
                         child: Container(

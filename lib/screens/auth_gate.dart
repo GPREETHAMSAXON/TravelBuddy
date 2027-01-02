@@ -5,8 +5,8 @@ import '../services/auth_scope.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
+import 'buddy_home.dart';
 import 'screen0_onboarding.dart';
-import 'screen5_dashboard.dart';
 import 'traveller_screen2_profile.dart';
 import 'traveller_screen7_home.dart';
 
@@ -54,7 +54,7 @@ class AuthGate extends StatelessWidget {
             ),
           );
         case UserRole.buddy:
-          return Screen5BuddyDashboard(
+          return BuddyHome(
             key: ValueKey('buddy-home-${user.uid}'),
           );
       }

@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../app_features.dart';
+
 /// A trip the traveller has booked, as saved on the server.
 class TripBooking {
   TripBooking.fromJson(Map<String, dynamic> json)
@@ -20,6 +22,9 @@ class TripBooking {
             (traveller as Map)['name'] as String,
         ],
         addons = [...(json['addons'] as List? ?? const []).cast<String>()],
+        hasBuddy = json['buddy_id'] != null,
+        reviewRating = json['review_rating'] as int?,
+        buddyName = json['buddy_name'] as String? ?? '',
         total = json['total'] as int,
         paymentMethod = json['payment_method'] as String;
 
@@ -39,8 +44,18 @@ class TripBooking {
   final int infants;
   final List<String> travellers;
   final List<String> addons;
+  final String buddyName;
+
+  /// The buddy still has a profile, so they can be reviewed.
+  final bool hasBuddy;
+
+  /// The stars the traveller gave their buddy, if they did.
+  final int? reviewRating;
   final int total;
   final String paymentMethod;
+
+  /// Buddy packages always have a price.
+  bool get hasPrice => AppFeatures.tripPricing || total > 0;
 
   String get when => [
         dateLabel,

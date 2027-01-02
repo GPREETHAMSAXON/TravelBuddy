@@ -4,7 +4,6 @@ import '../models/traveller_registration_data.dart';
 import '../models/wishlist_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
-import '../widgets/reels_icon.dart';
 
 class _ChatMessage {
   final String text;
@@ -81,11 +80,8 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
         '🌊 Bamboo Bay (The Park) — Oceanfront fine dining with live coastal barbecue\n\n'
         'Are you craving vegetarian, spicy Andhra, or coastal seafood?',
     'Find travel buddies':
-        'Here are verified Travel Buddies currently in Visakhapatnam:\n\n'
-        '👋 Sneha R. (Solo Explorer) — Visiting Rushikonda & Kailasagiri today\n'
-        '📸 Rahul K. (Photography Lover) — Exploring beach road & heritage harbor\n'
-        '🧭 Vikram M. (Local Guide) — Organizing coastal walking tour\n\n'
-        'You can visit the Buddies tab below to send a connect request!',
+        'Open the Buddies tab below to see our verified local buddies. Pick what '
+        'you enjoy to see your best matches first, then choose one for your trip.',
   };
 
   @override
@@ -1368,10 +1364,10 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
 
                       Expanded(
                         child: _buildNavItem(
-                          index: 3,
-                          icon: Icons.smart_display_outlined,
-                          activeIcon: Icons.smart_display_rounded,
-                          label: 'Reels',
+                          index: 5,
+                          icon: Icons.people_outline_rounded,
+                          activeIcon: Icons.people_rounded,
+                          label: 'Buddies',
                         ),
                       ),
                       Expanded(
@@ -1467,7 +1463,7 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        if (index == 0 || index == 1 || index == 3 || index == 4) {
+        if (index == 0 || index == 1 || index == 4 || index == 5) {
           Navigator.pop(context, index);
         } else {
           setState(() => _selectedNavIndex = index);
@@ -1484,17 +1480,11 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          index == 3
-              ? ReelsShortsIcon(
-                  color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
-                  filled: isSelected,
-                  size: 22,
-                )
-              : Icon(
-                  isSelected ? activeIcon : icon,
-                  color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
-                  size: 22,
-                ),
+          Icon(
+            isSelected ? activeIcon : icon,
+            color: isSelected ? AppTheme.darkNavy : AppTheme.slateText,
+            size: 22,
+          ),
           const SizedBox(height: 3),
           Text(
             label,

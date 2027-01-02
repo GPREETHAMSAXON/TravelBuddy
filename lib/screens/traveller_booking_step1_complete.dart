@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/traveller_registration_data.dart';
 import '../models/trip_cart_item.dart';
 import '../theme/app_theme.dart';
@@ -230,43 +231,66 @@ class _TravellerCompleteBookingScreenState
                                         ),
                                       ],
                                     ),
+                                    if (item.buddy case final buddy?) ...[
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.verified_rounded,
+                                              size: 14,
+                                              color: AppTheme.successGreen),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              'Buddy: ${buddy.name}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.caption(
+                                                color: AppTheme.darkNavy,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Text(
-                                '₹$_grandTotal',
-                                style: AppTypography.priceLarge(color: AppTheme.primaryRed),
-                              ),
-                              const SizedBox(width: 12),
-                              GestureDetector(
-                                onTap: () => setState(
-                                    () => _showBreakdown = !_showBreakdown),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'See details',
-                                      style: AppTypography.buttonSmall(
+                          if (AppFeatures.tripPricing) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Text(
+                                  '₹$_grandTotal',
+                                  style: AppTypography.priceLarge(color: AppTheme.primaryRed),
+                                ),
+                                const SizedBox(width: 12),
+                                GestureDetector(
+                                  onTap: () => setState(
+                                      () => _showBreakdown = !_showBreakdown),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        'See details',
+                                        style: AppTypography.buttonSmall(
+                                          color: AppTheme.darkNavy,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        _showBreakdown
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
                                         color: AppTheme.darkNavy,
                                       ),
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Icon(
-                                      _showBreakdown
-                                          ? Icons.keyboard_arrow_up_rounded
-                                          : Icons.keyboard_arrow_down_rounded,
-                                      size: 18,
-                                      color: AppTheme.darkNavy,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                          ],
                           if (_showBreakdown) ...[
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 10),
@@ -388,11 +412,13 @@ class _TravellerCompleteBookingScreenState
                                       color: AppTheme.slateText,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '₹0',
-                                    style: AppTypography.price(color: AppTheme.primaryRed),
-                                  ),
+                                  if (AppFeatures.tripPricing) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '₹0',
+                                      style: AppTypography.price(color: AppTheme.primaryRed),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -431,71 +457,78 @@ class _TravellerCompleteBookingScreenState
         ),
         child: Row(
           children: [
-            Text(
-              '₹$_grandTotal',
-              style: AppTypography.priceLarge(color: AppTheme.primaryRed),
-            ),
-            const SizedBox(width: 10),
-            GestureDetector(
-              onTap: () => setState(() => _showBreakdown = !_showBreakdown),
-              child: Row(
-                children: [
-                  Text(
-                    'See details',
-                    style: AppTypography.buttonSmall(color: AppTheme.darkNavy),
-                  ),
-                  Icon(
-                    _showBreakdown
-                        ? Icons.keyboard_arrow_down_rounded
-                        : Icons.keyboard_arrow_up_rounded,
-                    size: 17,
-                    color: AppTheme.darkNavy,
-                  ),
-                ],
+            if (AppFeatures.tripPricing) ...[
+              Text(
+                '₹$_grandTotal',
+                style: AppTypography.priceLarge(color: AppTheme.primaryRed),
               ),
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => TravellerDetailsBookingScreen(
-                      item: widget.item,
-                      registrationData: widget.registrationData,
-                      finalAmount: _grandTotal,
-                      selectedAddons: _selectedAddonNames,
+              const SizedBox(width: 10),
+              GestureDetector(
+                onTap: () => setState(() => _showBreakdown = !_showBreakdown),
+                child: Row(
+                  children: [
+                    Text(
+                      'See details',
+                      style: AppTypography.buttonSmall(color: AppTheme.darkNavy),
                     ),
-                  ),
-                );
-              },
-              child: Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryRed.withValues(alpha: 0.28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
+                    Icon(
+                      _showBreakdown
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_up_rounded,
+                      size: 17,
+                      color: AppTheme.darkNavy,
                     ),
                   ],
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Continue',
-                      style: AppTypography.buttonLarge(color: Colors.white),
+              ),
+              const Spacer(),
+            ],
+            // Fills the bar when there is no price beside it.
+            Expanded(
+              flex: AppFeatures.tripPricing ? 0 : 1,
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => TravellerDetailsBookingScreen(
+                        item: widget.item,
+                        registrationData: widget.registrationData,
+                        finalAmount: _grandTotal,
+                        selectedAddons: _selectedAddonNames,
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ],
+                  );
+                },
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.28),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Continue',
+                        style: AppTypography.buttonLarge(color: Colors.white),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -552,21 +585,23 @@ class _TravellerCompleteBookingScreenState
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption(color: AppTheme.slateText),
                   ),
-                  const SizedBox(height: 5),
-                  RichText(
-                    text: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '₹${addon.pricePerPerson} ',
-                          style: AppTypography.price(color: AppTheme.primaryRed),
-                        ),
-                        TextSpan(
-                          text: 'per person',
-                          style: AppTypography.caption(color: AppTheme.slateText),
-                        ),
-                      ],
+                  if (AppFeatures.tripPricing) ...[
+                    const SizedBox(height: 5),
+                    RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '₹${addon.pricePerPerson} ',
+                            style: AppTypography.price(color: AppTheme.primaryRed),
+                          ),
+                          TextSpan(
+                            text: 'per person',
+                            style: AppTypography.caption(color: AppTheme.slateText),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

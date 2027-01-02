@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 
+import '../app_features.dart';
+import 'buddy_package.dart';
+import 'buddy_profile.dart';
+
 class TripCartItem {
   final String id;
   final String title;
@@ -16,6 +20,12 @@ class TripCartItem {
   final DateTime? startDate;
   final DateTime? endDate;
 
+  /// The buddy the traveller chose, if any.
+  final BuddyProfile? buddy;
+
+  /// Set when [buddy] is booked by the hour or day, not just joining a trip.
+  final BuddyPackage? package;
+
   const TripCartItem({
     required this.id,
     required this.title,
@@ -29,7 +39,13 @@ class TripCartItem {
     required this.totalPrice,
     this.startDate,
     this.endDate,
+    this.buddy,
+    this.package,
   });
+
+  /// Buddies set their own prices, which always show. Other prices can be
+  /// hidden.
+  bool get hasPrice => AppFeatures.tripPricing || package != null;
 
   int get totalGuests => adults + children + infants;
 

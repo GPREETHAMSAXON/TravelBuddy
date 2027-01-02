@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:travelbuddy/app_features.dart';
 import 'package:travelbuddy/models/traveller_registration_data.dart';
 import 'package:travelbuddy/models/trip_booking.dart';
 import 'package:travelbuddy/models/trip_cart_item.dart';
@@ -43,6 +44,18 @@ Map<String, dynamic> row(String title, DateTime? date) => {
       'total': 499,
       'payment_method': 'UPI',
     };
+
+// The wording depends on whether prices are shown.
+const next =
+    AppFeatures.tripPricing ? 'Continue to Payment' : 'Review Booking';
+const confirm = AppFeatures.tripPricing ? 'Pay Securely' : 'Confirm Booking';
+
+void expectNoPrices() {
+  if (AppFeatures.tripPricing) return;
+  expect(find.textContaining('₹', findRichText: true), findsNothing);
+  expect(find.textContaining('Promo'), findsNothing);
+  expect(find.textContaining('Payment'), findsNothing);
+}
 
 void main() {
   late FakeServer server;
@@ -95,23 +108,25 @@ void main() {
     await tester.pumpAndSettle();
     // Nobody is made up: what the app does not know is asked for.
     expect(find.text('Rohan'), findsNothing);
-    await tester.tap(find.text('Continue to Payment'));
+    await tester.tap(find.text(next));
     await tester.pump();
     expect(find.textContaining('Contact Information fields'), findsOneWidget);
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(2), '5550100');
-    await tester.tap(find.text('Continue to Payment'));
+    await tester.tap(find.text(next));
     await tester.pumpAndSettle();
-    expect(find.text('Pay Securely'), findsNothing); // Adult 2 has no name.
+    expect(find.text(confirm), findsNothing); // Adult 2 has no name.
     await tester.enterText(fields.at(5), 'Ravi');
     await tester.enterText(fields.at(6), 'Rao');
-    await tester.tap(find.text('Continue to Payment'));
+    await tester.tap(find.text(next));
     await tester.pumpAndSettle();
+
+    expectNoPrices();
 
     // Nothing is confirmed until the server has it.
     server.offline = true;
-    await tester.tap(find.text('Pay Securely'));
+    await tester.tap(find.text(confirm));
     await tester.pump();
     expect(find.text('Booking...'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
@@ -121,10 +136,14 @@ void main() {
     expect(TripCartStore.instance.items, hasLength(1));
 
     server.offline = false;
-    await tester.tap(find.text('Pay Securely'));
+    await tester.tap(find.text(confirm));
     await tester.pumpAndSettle();
     expect(find.text('Booking Confirmed!'), findsOneWidget);
     expect(TripCartStore.instance.items, isEmpty);
+    expectNoPrices();
+    expect(server.rows.single['amount'], AppFeatures.tripPricing ? 998 : 0);
+    expect(server.rows.single['payment_method'],
+        AppFeatures.tripPricing ? 'UPI' : 'None');
     final sent = [
       for (final request in server.requests)
         request['booking']! as Map<String, Object?>,
@@ -141,6 +160,7 @@ void main() {
     await tester.tap(find.text('View Booking'));
     await tester.pumpAndSettle();
     expect(find.text('E-Ticket #TB-000001'), findsOneWidget);
+    expectNoPrices();
     await tester.tap(find.text('My Plans'));
     await tester.pumpAndSettle();
     expect(find.byType(TravellerMyPlansScreen), findsOneWidget);
@@ -148,6 +168,7 @@ void main() {
     await tester.tap(find.text('Rushikonda Beach'));
     await tester.pumpAndSettle();
     expect(find.text('Mr Asha Rao\nMr Ravi Rao'), findsOneWidget);
+    expectNoPrices();
     expect(tester.takeException(), isNull);
   });
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:travelbuddy/app_features.dart';
 import 'package:travelbuddy/models/wishlist_store.dart';
 import 'package:travelbuddy/screens/traveller_place_options_screen.dart';
 import 'package:travelbuddy/screens/traveller_reels_view.dart';
@@ -47,7 +48,8 @@ void main() {
       adultPrice: 599,
     ));
     await show(tester, const TravellerWishlistScreen());
-    expect(find.text('From ₹599'), findsOneWidget);
+    expect(find.text(
+        AppFeatures.tripPricing ? 'From ₹599' : 'Book this trip'), findsOneWidget);
     await tester.tap(find.text('Options →'));
     await tester.pumpAndSettle();
     expect(find.byType(TravellerPlaceOptionsScreen), findsOneWidget);

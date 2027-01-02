@@ -35,7 +35,7 @@ class TravelBuddyApp extends StatefulWidget {
 }
 
 class _TravelBuddyAppState extends State<TravelBuddyApp> {
-  final BuddyRegistrationData _registrationData = BuddyRegistrationData();
+  BuddyRegistrationData _registrationData = BuddyRegistrationData();
   late final AuthController _auth;
   String? _lastSyncedUid;
 
@@ -63,11 +63,10 @@ class _TravelBuddyAppState extends State<TravelBuddyApp> {
     if (user == null) {
       if (_lastSyncedUid != null) {
         // Do not leak one account's identity into the next sign-in.
-        _registrationData
-          ..fullName = ''
-          ..emailAddress = ''
-          ..loginEmail = ''
-          ..password = '';
+        final old = _registrationData;
+        setState(() => _registrationData = BuddyRegistrationData()
+          ..rememberMe = old.rememberMe
+          ..isBuddyPortalActive = old.isBuddyPortalActive);
       }
       _lastSyncedUid = null;
       return;

@@ -7,7 +7,7 @@ import '../theme/app_typography.dart';
 import '../widgets/app_header.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/progress_indicator_widget.dart';
-import 'screen5_dashboard.dart';
+import 'buddy_home.dart';
 
 class Screen4ProfessionalDetails extends StatefulWidget {
   const Screen4ProfessionalDetails({super.key});
@@ -496,7 +496,7 @@ class _Screen4ProfessionalDetailsState
   void _goToBuddyDashboard() {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
-        builder: (context) => const Screen5BuddyDashboard(),
+        builder: (context) => const BuddyHome(),
       ),
       (route) => false,
     );

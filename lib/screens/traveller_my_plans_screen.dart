@@ -6,6 +6,7 @@ import '../services/booking_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_image.dart';
+import '../widgets/buddy_review_form.dart';
 
 /// The trips the traveller has booked: upcoming first, then past ones.
 class TravellerMyPlansScreen extends StatefulWidget {
@@ -170,12 +171,14 @@ class _TravellerMyPlansScreenState extends State<TravellerMyPlansScreen> {
                           style:
                               AppTypography.caption(color: AppTheme.slateText),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          rupees(trip.total),
-                          style:
-                              AppTypography.price(color: AppTheme.primaryRed),
-                        ),
+                        if (trip.hasPrice) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            rupees(trip.total),
+                            style:
+                                AppTypography.price(color: AppTheme.primaryRed),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -203,7 +206,8 @@ class _TravellerMyPlansScreenState extends State<TravellerMyPlansScreen> {
       showDragHandle: true,
       backgroundColor: const Color(0xFFFFFBF7),
       builder: (context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+            20, 0, 20, 28 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -217,9 +221,17 @@ class _TravellerMyPlansScreenState extends State<TravellerMyPlansScreen> {
               ('Date', trip.when),
               ('Guests', guests),
               ('Travellers', trip.travellers.join('\n')),
+              ('Buddy', trip.buddyName),
               ('Add-ons', trip.addons.join(', ')),
-              ('Total', rupees(trip.total)),
-              ('Payment method', trip.paymentMethod),
+              if (trip.hasPrice) ...[
+                ('Total', rupees(trip.total)),
+                (
+                  'Payment',
+                  trip.paymentMethod == 'None'
+                      ? 'Not paid yet'
+                      : trip.paymentMethod,
+                ),
+              ],
             ])
               if (value.isNotEmpty)
                 Padding(
@@ -239,6 +251,10 @@ class _TravellerMyPlansScreenState extends State<TravellerMyPlansScreen> {
                     ],
                   ),
                 ),
+            if (trip.hasBuddy && trip.isPast(DateTime.now())) ...[
+              const SizedBox(height: 8),
+              BuddyReviewForm(trip),
+            ],
           ],
         ),
       ),

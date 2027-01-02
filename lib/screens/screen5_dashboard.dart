@@ -1,14 +1,18 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import '../models/buddy_registration_data.dart';
-import '../services/auth_scope.dart';
+
+import '../models/buddy_account.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
-import 'screen1_login.dart';
+import 'buddy_home.dart';
+import 'buddy_profile_form_screen.dart';
 import 'screen2_identity.dart';
 import 'screen_bookings.dart';
 
 class Screen5BuddyDashboard extends StatefulWidget {
-  const Screen5BuddyDashboard({super.key});
+  const Screen5BuddyDashboard({super.key, required this.account});
+
+  final BuddyAccount account;
 
   @override
   State<Screen5BuddyDashboard> createState() => _Screen5BuddyDashboardState();
@@ -16,6 +20,18 @@ class Screen5BuddyDashboard extends StatefulWidget {
 
 class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
   int _currentTabIndex = 0;
+
+  void _editProfile() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BuddyProfileFormScreen(account: widget.account),
+        ),
+      );
+
+  void _editIdentity() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Screen2IdentityVerification(account: widget.account),
+        ),
+      );
 
   void _showNotificationsSheet() {
     showModalBottomSheet(
@@ -56,15 +72,15 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
             const SizedBox(height: 16),
             _buildNotificationItem(
               title: 'Welcome to Travel Buddy Partner!',
-              desc: 'Start guiding travellers and earning in Visakhapatnam.',
+              desc: 'Keep your profile up to date so travellers can find you.',
               time: 'Just now',
               icon: Icons.celebration_rounded,
             ),
             const SizedBox(height: 12),
             _buildNotificationItem(
-              title: 'Complete your profile',
-              desc: 'Add your guiding bio and languages to get 3x more bookings.',
-              time: '2 hours ago',
+              title: widget.account.statusTitle,
+              desc: widget.account.statusText,
+              time: 'Your profile',
               icon: Icons.assignment_ind_outlined,
             ),
           ],
@@ -221,7 +237,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
     );
   }
 
-  void _showQuickActionsSheet(BuddyRegistrationData data) {
+  void _showQuickActionsSheet(BuddyAccount data) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -240,24 +256,30 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
               title: Text('Set Weekly Availability', style: AppTypography.itemTitle()),
               onTap: () {
                 Navigator.pop(ctx);
-                Navigator.of(context).push(MaterialPageRoute(builder: (c) => const Screen2IdentityVerification()));
+                _editProfile();
               },
             ),
             ListTile(
               leading: const Icon(Icons.location_on_outlined, color: AppTheme.primaryOrange),
               title: Text('Manage Covered Areas', style: AppTypography.itemTitle()),
-              subtitle: Text(data.areasCovered.join(', '), style: AppTypography.caption(
+              subtitle: Text(data.areas.isEmpty ? 'None added yet' : data.areas.join(', '), style: AppTypography.caption(
                 color: AppTheme.slateText,
               )),
-              onTap: () => Navigator.pop(ctx),
+              onTap: () {
+                Navigator.pop(ctx);
+                _editProfile();
+              },
             ),
             ListTile(
               leading: const Icon(Icons.translate_rounded, color: AppTheme.primaryOrange),
               title: Text('Languages Known', style: AppTypography.itemTitle()),
-              subtitle: Text('Telugu, English, Hindi', style: AppTypography.caption(
+              subtitle: Text(data.languages.join(', '), style: AppTypography.caption(
                 color: AppTheme.slateText,
               )),
-              onTap: () => Navigator.pop(ctx),
+              onTap: () {
+                Navigator.pop(ctx);
+                _editProfile();
+              },
             ),
           ],
         ),
@@ -267,7 +289,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final data = RegistrationScope.of(context);
+    final data = widget.account;
 
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
@@ -366,7 +388,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
     );
   }
 
-  Widget _buildHomeTab(BuddyRegistrationData data) {
+  Widget _buildHomeTab(BuddyAccount data) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -378,8 +400,6 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           // Greeting Row (dynamic)
           Builder(
             builder: (context) {
-              final data = RegistrationScope.of(context);
-              final name = data.fullName.isNotEmpty ? data.fullName.split(' ').first : 'Buddy';
               return RichText(
                 text: TextSpan(
                   children: [
@@ -388,7 +408,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                       style: AppTypography.headingLarge(color: AppTheme.darkNavy),
                     ),
                     TextSpan(
-                      text: '$name!',
+                      text: '${data.firstName}!',
                       style: AppTypography.headingLarge(
                         color: AppTheme.primaryOrange,
                       ),
@@ -417,7 +437,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           ),
           const SizedBox(height: 16),
 
-          // Profile Completion Card ("Complete Your Basic Info")
+          // Whether travellers can see the profile
           Container(
             constraints: const BoxConstraints(minHeight: 168),
             decoration: BoxDecoration(
@@ -477,7 +497,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Icon(
-                                Icons.assignment_ind_outlined,
+                                Icons.verified_user_outlined,
                                 color: AppTheme.iconOrange,
                                 size: 20,
                               ),
@@ -488,7 +508,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Complete Your\nBasic Info',
+                                    data.statusTitle,
                                     style: AppTypography.cardTitle(
                                       color: AppTheme.darkNavy,
                                       height: 1.15,
@@ -502,23 +522,16 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 190),
                           child: Text(
-                            'Add your basic details to start receiving guide requests from travellers.',
+                            data.statusText,
                             style: AppTypography.caption(
                               color: AppTheme.slateText,
                               height: 1.3,
                             ),
                           ),
                         ),
-                        // Add Basic Info Button
+                        // Edit Profile button
                         GestureDetector(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const Screen2IdentityVerification(),
-                              ),
-                            );
-                          },
+                          onTap: _editProfile,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -540,7 +553,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Add Basic Info',
+                                  'Edit Profile',
                                   style: AppTypography.buttonSmall(color: Colors.white),
                                 ),
                                 const SizedBox(width: 8),
@@ -674,7 +687,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                   icon: Icons.calendar_month_outlined,
                   label: 'Set\nAvailability',
                   iconColor: const Color(0xFFE65100),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (c) => const Screen2IdentityVerification())),
+                  onTap: _editProfile,
                 ),
                 _buildQuickActionItem(
                   icon: Icons.location_on_rounded,
@@ -767,7 +780,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Complete your profile to start receiving requests from travellers.',
+                        'Requests from travellers will show here.',
                         style: AppTypography.caption(
                           color: AppTheme.slateText,
                           height: 1.3,
@@ -874,10 +887,8 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
     );
   }
 
-  Widget _buildProfileTab(BuddyRegistrationData data) {
-    // Avatar letter from name
-    final nameLetter = data.fullName.isNotEmpty ? data.fullName[0].toUpperCase() : 'B';
-    final displayName = data.fullName.isNotEmpty ? data.fullName : 'Your Name';
+  Widget _buildProfileTab(BuddyAccount data) {
+    final nameLetter = String.fromCharCode(data.name.runes.first).toUpperCase();
 
     return ListView(
       padding: EdgeInsets.zero,
@@ -906,9 +917,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                   ),
                   Text('My Profile', style: AppTypography.sectionTitle(color: AppTheme.darkNavy)),
                   GestureDetector(
-                    onTap: () {
-                      Navigator.of(context).push(MaterialPageRoute(builder: (c) => const Screen2IdentityVerification()));
-                    },
+                    onTap: _editProfile,
                     child: Row(
                       children: [
                         const Icon(Icons.edit_outlined, color: AppTheme.primaryOrange, size: 15),
@@ -932,13 +941,27 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                       shape: BoxShape.circle,
                       boxShadow: [BoxShadow(color: AppTheme.primaryOrange.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
                     ),
-                    child: Center(
-                      child: Text(nameLetter, style: AppTypography.headingLarge(
-                        color: Colors.white,
-                      )),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Text(nameLetter, style: AppTypography.headingLarge(
+                          color: Colors.white,
+                        )),
+                        if (data.photo.startsWith('https://'))
+                          Positioned.fill(
+                            child: ClipOval(
+                              child: CachedNetworkImage(
+                                imageUrl: data.photo,
+                                fit: BoxFit.cover,
+                                memCacheWidth: 400,
+                                errorWidget: (_, _, _) => const SizedBox(),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  Positioned(
+                  if (data.isVerified) Positioned(
                     bottom: 0, right: 0,
                     child: Container(
                       width: 24, height: 24,
@@ -956,9 +979,13 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(displayName, style: AppTypography.sectionTitle(color: AppTheme.darkNavy)),
-                  const SizedBox(width: 6),
-                  const Icon(Icons.verified_rounded, color: Color(0xFF0288D1), size: 18),
+                  Flexible(
+                    child: Text(data.name, textAlign: TextAlign.center, style: AppTypography.sectionTitle(color: AppTheme.darkNavy)),
+                  ),
+                  if (data.isVerified) ...const [
+                    SizedBox(width: 6),
+                    Icon(Icons.verified_rounded, color: Color(0xFF0288D1), size: 18),
+                  ],
                 ],
               ),
               const SizedBox(height: 4),
@@ -967,23 +994,22 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                 children: [
                   const Icon(Icons.location_on_rounded, color: AppTheme.primaryOrange, size: 13),
                   const SizedBox(width: 3),
-                  Text(
-                    'Local Buddy  •  ${data.city.isNotEmpty ? data.city : 'City not set'}',
-                    style: AppTypography.bodySmall(color: AppTheme.slateText),
+                  Flexible(
+                    child: Text(
+                      'Local Buddy  •  ${data.city}',
+                      style: AppTypography.bodySmall(color: AppTheme.slateText),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              // Stars
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ...List.generate(5, (_) => const Icon(Icons.star_rounded, color: Color(0xFFFFA000), size: 16)),
-                  const SizedBox(width: 6),
-                  Text('5.0 (50 reviews)', style: AppTypography.label(
-                    color: AppTheme.slateText,
-                  )),
-                ],
+              // Whether travellers can see the profile
+              Text(
+                '${data.statusTitle}. ${data.statusText}',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall(
+                  color: data.isVerified ? AppTheme.darkNavy : AppTheme.primaryOrange,
+                ),
               ),
               const SizedBox(height: 10),
               // Interest tag pills from registration
@@ -991,8 +1017,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                 spacing: 6, runSpacing: 6,
                 alignment: WrapAlignment.center,
                 children: [
-                  _buildTagPill(Icons.emoji_people_outlined, 'Friendly local guide', const Color(0xFFFFECE4), AppTheme.primaryOrange),
-                  ...data.selectedInterests.take(3).map((i) =>
+                  ...data.interests.take(3).map((i) =>
                     _buildTagPill(_interestIcon(i), i, const Color(0xFFFFF4EE), AppTheme.primaryOrange)),
                 ],
               ),
@@ -1008,15 +1033,32 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           title: 'Personal Information',
           child: Column(
             children: [
-              _buildInfoRow(Icons.badge_outlined, 'Full Name', data.fullName.isNotEmpty ? data.fullName : '—'),
+              _buildInfoRow(Icons.badge_outlined, 'Full Name', data.name),
               _buildDivider(),
-              _buildInfoRow(Icons.mail_outline_rounded, 'Email', data.emailAddress.isNotEmpty ? data.emailAddress : '—'),
+              _buildInfoRow(Icons.mail_outline_rounded, 'Email', data.email),
               _buildDivider(),
-              _buildInfoRow(Icons.phone_outlined, 'Mobile Number', data.mobileNumber.isNotEmpty ? data.mobileNumber : '—'),
+              _buildInfoRow(Icons.phone_outlined, 'Mobile Number', data.phone),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        // ── Identity ─────────────────────────────────────────────
+        _buildSection(
+          icon: Icons.verified_user_outlined,
+          title: 'Identity Verification',
+          child: Column(
+            children: [
+              _buildInfoRow(Icons.badge_outlined, 'ID Proof', data.idType.isEmpty ? 'Not sent' : data.idType),
               _buildDivider(),
-              _buildInfoRow(Icons.cake_outlined, 'Date of Birth', data.dateOfBirth.isNotEmpty ? data.dateOfBirth : '—'),
-              _buildDivider(),
-              _buildInfoRow(Icons.person_2_outlined, 'Gender', 'Not specified'),
+              _buildInfoRow(Icons.photo_camera_front_outlined, 'ID and Selfie', data.identitySent ? 'Sent' : 'Not sent'),
+              // Approved photos stay as they are.
+              if (!data.isVerified)
+                TextButton(
+                  onPressed: _editIdentity,
+                  child: Text('Send New Photos', style: AppTypography.button(color: AppTheme.primaryOrange)),
+                ),
             ],
           ),
         ),
@@ -1029,7 +1071,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           title: 'Location & Languages',
           child: Column(
             children: [
-              _buildInfoRow(Icons.location_city_outlined, 'City', data.city.isNotEmpty ? data.city : '—'),
+              _buildInfoRow(Icons.location_city_outlined, 'City', [data.city, if (data.state.isNotEmpty) data.state].join(', ')),
               _buildDivider(),
               // Areas You Cover – chips
               Padding(
@@ -1045,10 +1087,10 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                         children: [
                           Text('Areas You Cover', style: AppTypography.label(color: AppTheme.slateText)),
                           const SizedBox(height: 6),
-                          data.areasCovered.isNotEmpty
+                          data.areas.isNotEmpty
                               ? Wrap(
                                   spacing: 6, runSpacing: 6,
-                                  children: data.areasCovered.map((a) => Container(
+                                  children: data.areas.map((a) => Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFFFF4EE),
@@ -1085,9 +1127,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                           Wrap(
                             spacing: 8, runSpacing: 6,
                             children: [
-                              _buildLangChip('🇬🇧', 'English'),
-                              _buildLangChip('🇮🇳', 'Hindi'),
-                              _buildLangChip('🌐', 'Telugu'),
+                              for (final language in data.languages) _buildLangChip(language),
                             ],
                           ),
                         ],
@@ -1107,9 +1147,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           icon: Icons.description_outlined,
           title: 'About Me',
           child: Text(
-            data.aboutMe.isNotEmpty
-                ? data.aboutMe
-                : 'Hi! I am a local from ${data.city.isNotEmpty ? data.city : 'my city'}. I love showing travellers the best places, local food and hidden spots. I enjoy meeting new people and sharing my city\'s culture, beaches and unique experiences.',
+            data.about.isNotEmpty ? data.about : 'Tell travellers about yourself.',
             style: AppTypography.bodySmall(color: AppTheme.darkNavy, height: 1.5),
           ),
         ),
@@ -1122,7 +1160,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           title: 'Other Details',
           child: Column(
             children: [
-              _buildInfoRow(Icons.workspace_premium_outlined, 'Guiding Experience', data.guideExperience.isNotEmpty ? data.guideExperience : '—'),
+              _buildInfoRow(Icons.workspace_premium_outlined, 'Guiding Experience', data.experience.isNotEmpty ? data.experience : '—'),
               _buildDivider(),
               // Interests
               Padding(
@@ -1138,10 +1176,10 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                         children: [
                           Text('Interests & Activities', style: AppTypography.label(color: AppTheme.slateText)),
                           const SizedBox(height: 6),
-                          data.selectedInterests.isNotEmpty
+                          data.interests.isNotEmpty
                               ? Wrap(
                                   spacing: 6, runSpacing: 6,
-                                  children: data.selectedInterests.map((i) => Container(
+                                  children: data.interests.map((i) => Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFFFF4EE),
@@ -1182,25 +1220,10 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
                         children: [
                           Text('Availability', style: AppTypography.label(color: AppTheme.slateText)),
                           const SizedBox(height: 4),
-                          Builder(builder: (context) {
-                            final enabled = data.weeklyAvailability.entries
-                                .where((e) => e.value.isEnabled)
-                                .toList();
-                            if (enabled.isEmpty) {
-                              return Text('Not set', style: AppTypography.bodySmall(
-                                color: AppTheme.lightSlate,
-                              ));
-                            }
-                            final dayNames = enabled.map((e) => e.key).join(', ');
-                            final firstSlot = enabled.first.value;
-                            final timeRange = firstSlot.startTime.isNotEmpty
-                                ? '${firstSlot.startTime} – ${firstSlot.endTime}'
-                                : 'Flexible';
-                            return Text(
-                              '$dayNames ($timeRange)',
-                              style: AppTypography.bodyEmphasis(color: AppTheme.darkNavy),
-                            );
-                          }),
+                          Text(
+                            data.days.isEmpty ? 'Any day' : data.days.join(', '),
+                            style: AppTypography.bodyEmphasis(color: AppTheme.darkNavy),
+                          ),
                         ],
                       ),
                     ),
@@ -1213,46 +1236,6 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
 
         const SizedBox(height: 20),
 
-        // ── Complete Registration button ──────────────────────────
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Container(
-            width: double.infinity,
-            height: 54,
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: [BoxShadow(color: AppTheme.primaryRed.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(30),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Profile submitted successfully!', style: AppTypography.notification(color: Colors.white)),
-                      backgroundColor: AppTheme.darkNavy,
-                    ),
-                  );
-                },
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Complete Registration', style: AppTypography.buttonLarge(
-                      color: Colors.white,
-                    )),
-                    const SizedBox(width: 10),
-                    const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
         // ── Logout ───────────────────────────────────────────────
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1262,14 +1245,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               side: const BorderSide(color: Color(0xFFE53935)),
             ),
-            onPressed: () async {
-              await AuthScope.of(context).signOut();
-              if (!mounted) return;
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (c) => const Screen1Login()),
-                (r) => false,
-              );
-            },
+            onPressed: () => signOutBuddy(context),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1357,7 +1333,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
     );
   }
 
-  Widget _buildLangChip(String flag, String name) {
+  Widget _buildLangChip(String name) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -1365,14 +1341,7 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE0D8CE)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(flag, style: const TextStyle(fontSize: 13)),
-          const SizedBox(width: 5),
-          Text(name, style: AppTypography.label(color: AppTheme.darkNavy)),
-        ],
-      ),
+      child: Text(name, style: AppTypography.label(color: AppTheme.darkNavy)),
     );
   }
 
@@ -1517,14 +1486,23 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(0, Icons.home_rounded, 'Home'),
-          _buildNavItem(1, Icons.calendar_month_outlined, 'Bookings'),
-          _buildNavItem(2, Icons.assignment_outlined, 'Requests'),
-          _buildNavItem(3, Icons.person_outline_rounded, 'Profile'),
-        ],
+      // Shrinks on narrow phones and with large text.
+      child: LayoutBuilder(
+        builder: (context, constraints) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildNavItem(0, Icons.home_rounded, 'Home'),
+                _buildNavItem(1, Icons.calendar_month_outlined, 'Bookings'),
+                _buildNavItem(2, Icons.assignment_outlined, 'Requests'),
+                _buildNavItem(3, Icons.person_outline_rounded, 'Profile'),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/buddy_package.dart';
 import '../models/trip_booking.dart';
 import 'app_functions.dart';
 
@@ -62,6 +63,30 @@ class BookingService extends ChangeNotifier {
       notifyListeners();
     }
     return saved;
+  }
+
+  /// When a buddy is already booked. Throws if it cannot be loaded.
+  Future<BuddyBusyTimes> busyTimes(String buddyId) async {
+    final reply = await _send({'action': 'busy', 'buddy_id': buddyId});
+    final busy = BuddyBusyTimes();
+    for (final row in (reply['busy'] as List).cast<Map<String, dynamic>>()) {
+      busy.add(
+        DateTime.parse(row['date'] as String),
+        (row['slots'] as List).cast<String>(),
+      );
+    }
+    return busy;
+  }
+
+  /// Reviews the buddy of a past trip. Throws if it was not saved.
+  Future<void> review(TripBooking trip, int rating, String comment) async {
+    await _send({
+      'action': 'review',
+      'booking_id': trip.id,
+      'rating': rating,
+      'comment': comment,
+    });
+    await load();
   }
 
   void clear() {

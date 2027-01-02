@@ -15,17 +15,9 @@ class DayAvailability {
 class BuddyRegistrationData extends ChangeNotifier {
   // Screen 1: Login
   String loginEmail = '';
-  String loginPhone = '';
   String loginPassword = '';
   bool rememberMe = true;
   bool isBuddyPortalActive = false;
-
-  // Screen 2: Identity Verification
-  String governmentIdType = '';
-  String aadhaarNumber = '';
-  bool frontUploaded = false;
-  bool backUploaded = false;
-  bool selfieUploaded = false;
 
   // Screen 3: Personal Details
   String fullName = '';
@@ -52,31 +44,6 @@ class BuddyRegistrationData extends ChangeNotifier {
     'Sat': DayAvailability(isEnabled: false, startTime: '09:00 AM', endTime: '05:00 PM'),
     'Sun': DayAvailability(isEnabled: false, startTime: '09:00 AM', endTime: '05:00 PM'),
   };
-
-  void updateGovernmentIdType(String val) {
-    governmentIdType = val;
-    notifyListeners();
-  }
-
-  void updateAadhaarNumber(String val) {
-    aadhaarNumber = val;
-    notifyListeners();
-  }
-
-  void toggleFrontUpload(bool val) {
-    frontUploaded = val;
-    notifyListeners();
-  }
-
-  void toggleBackUpload(bool val) {
-    backUploaded = val;
-    notifyListeners();
-  }
-
-  void toggleSelfieUpload(bool val) {
-    selfieUploaded = val;
-    notifyListeners();
-  }
 
   void addArea(String area) {
     if (area.isNotEmpty && !areasCovered.contains(area)) {

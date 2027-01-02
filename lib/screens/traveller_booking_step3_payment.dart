@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
+import '../models/home_content.dart' show rupees;
 import '../models/traveller_registration_data.dart';
 import '../models/trip_booking.dart';
 import '../models/trip_cart_item.dart';
+import '../services/app_functions.dart';
 import '../services/booking_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -43,6 +46,10 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
     'Net Banking',
     'Wallet',
   ];
+
+  /// Buddy packages have a price, but no promo codes or payment choice yet.
+  late final bool _choosesPayment =
+      AppFeatures.tripPricing && widget.item.package == null;
 
   int get _payableAmount {
     final res = widget.finalAmount - _discount;
@@ -114,11 +121,13 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
                 style: AppTypography.bodySmall(color: AppTheme.slateText),
               ),
             ],
-            const SizedBox(height: 10),
-            Text(
-              'Total Payable: ₹$_payableAmount',
-              style: AppTypography.price(color: AppTheme.primaryRed),
-            ),
+            if (widget.item.hasPrice) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Total Payable: ₹$_payableAmount',
+                style: AppTypography.price(color: AppTheme.primaryRed),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -145,7 +154,8 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
     setState(() => _saving = true);
     final item = widget.item;
     final contact = widget.contact;
-    final method = _methodNames[_selectedMethod];
+    final method =
+        _choosesPayment ? _methodNames[_selectedMethod] : 'None';
     final TripBooking booking;
     try {
       booking = await BookingService.instance.create({
@@ -168,8 +178,13 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
           for (final t in contact.travellers) {'type': t.type, 'name': t.name},
         ],
         'addons': widget.selectedAddons,
-        'amount': widget.finalAmount,
-        'discount': widget.finalAmount - _payableAmount,
+        'buddy_id': item.buddy?.id,
+        if (item.package case final package?)
+          'buddy_package': package.toJson(),
+        // Only what the traveller was shown is recorded.
+        'amount': item.hasPrice ? widget.finalAmount : 0,
+        'discount':
+            _choosesPayment ? widget.finalAmount - _payableAmount : 0,
         'promo_code': _appliedCode,
         'payment_method': method,
       });
@@ -181,7 +196,14 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Your trip is not booked yet. Check your connection and try again.',
+            error is AppFunctionConflict
+                ? error.message != null && item.package != null
+                    ? 'Your trip is not booked yet. ${error.message}'
+                    : 'Your trip is not booked yet. ${item.buddy?.name ?? 'Your buddy'} '
+                    'is no longer available. Add the trip again with another '
+                    'buddy.'
+                : 'Your trip is not booked yet. Check your connection and try '
+                    'again.',
             style: AppTypography.notification(color: Colors.white),
           ),
           backgroundColor: AppTheme.primaryRed,
@@ -247,7 +269,7 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
                     ),
                   ),
                   Text(
-                    'Payment',
+                    _choosesPayment ? 'Payment' : 'Review & Confirm',
                     style: AppTypography.sectionTitle(color: AppTheme.darkNavy),
                   ),
                   const SizedBox(width: 40),
@@ -349,6 +371,27 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
                                         ),
                                       ],
                                     ),
+                                    if (item.buddy case final buddy?) ...[
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.verified_rounded,
+                                              size: 14,
+                                              color: AppTheme.successGreen),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              'Buddy: ${buddy.name}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.caption(
+                                                color: AppTheme.darkNavy,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -356,12 +399,16 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
                           ),
                           const SizedBox(height: 12),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: item.hasPrice
+                                ? MainAxisAlignment.spaceBetween
+                                : MainAxisAlignment.end,
                             children: [
-                              Text(
-                                '₹$_payableAmount',
-                                style: AppTypography.priceLarge(color: AppTheme.primaryRed),
-                              ),
+                              if (item.hasPrice) ...[
+                                Text(
+                                  rupees(_payableAmount),
+                                  style: AppTypography.priceLarge(color: AppTheme.primaryRed),
+                                ),
+                              ],
                               GestureDetector(
                                 onTap: _showBookingSummaryDialog,
                                 child: Container(
@@ -394,206 +441,218 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 14),
-
-                    // 2. APPLY PROMO CODE CARD
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: _cardDecoration(),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 26,
-                                height: 26,
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.primaryOrange,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.percent_rounded,
-                                    color: Colors.white, size: 15),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Apply Promo Code',
-                                    style: AppTypography.cardTitle(
-                                      color: AppTheme.darkNavy,
-                                    ),
-                                  ),
-                                  Text(
-                                    _appliedCode != null
-                                        ? 'Applied $_appliedCode (Saved ₹$_discount)'
-                                        : 'Try VIZAG10 or BUDDY100 for instant off.',
-                                    style: AppTypography.caption(
-                                      color: _appliedCode != null
-                                          ? const Color(0xFF15803D)
-                                          : AppTheme.slateText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Container(
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.inputBg,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border:
-                                        Border.all(color: AppTheme.softBorder),
-                                  ),
-                                  child: TextField(
-                                    controller: _promoCtrl,
-                                    textCapitalization:
-                                        TextCapitalization.characters,
-                                    style: AppTypography.input(color: AppTheme.darkNavy),
-                                    decoration: InputDecoration(
-                                      hintText: 'Enter promo code',
-                                      hintStyle: AppTypography.input(
-                                        color: AppTheme.slateText,
-                                      ),
-                                      prefixIcon: const Icon(
-                                        Icons.local_offer_outlined,
-                                        size: 17,
-                                        color: AppTheme.slateText,
-                                      ),
-                                      border: InputBorder.none,
-                                      isDense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              vertical: 12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: _applyPromo,
-                                child: Container(
-                                  height: 44,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 18),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFE4D3),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Apply',
-                                      style: AppTypography.button(color: AppTheme.primaryRed),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                    if (item.package != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        'No payment is taken in the app. This price is for '
+                        'your whole group.',
+                        style:
+                            AppTypography.bodySmall(color: AppTheme.slateText),
                       ),
-                    ),
+                    ],
 
-                    const SizedBox(height: 14),
+                    if (_choosesPayment) ...[
+                      const SizedBox(height: 14),
 
-                    // 3. SELECT PAYMENT METHOD CARD
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: _cardDecoration(),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 26,
-                                height: 26,
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.primaryOrange,
-                                  shape: BoxShape.circle,
+                      // 2. APPLY PROMO CODE CARD
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: _cardDecoration(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: const BoxDecoration(
+                                    color: AppTheme.primaryOrange,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.percent_rounded,
+                                      color: Colors.white, size: 15),
                                 ),
-                                child: const Icon(Icons.credit_card_rounded,
-                                    color: Colors.white, size: 15),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
+                                const SizedBox(width: 8),
+                                Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Select Payment Method',
-                                      style: AppTypography.sectionTitle(color: AppTheme.darkNavy),
+                                      'Apply Promo Code',
+                                      style: AppTypography.cardTitle(
+                                        color: AppTheme.darkNavy,
+                                      ),
                                     ),
                                     Text(
-                                      'Choose a secure and convenient payment option.',
+                                      _appliedCode != null
+                                          ? 'Applied $_appliedCode (Saved ₹$_discount)'
+                                          : 'Try VIZAG10 or BUDDY100 for instant off.',
                                       style: AppTypography.caption(
-                                        color: AppTheme.slateText,
+                                        color: _appliedCode != null
+                                            ? const Color(0xFF15803D)
+                                            : AppTheme.slateText,
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-
-                          // Method 0: UPI
-                          _buildMethodCard(
-                            index: 0,
-                            icon: Icons.bolt_rounded,
-                            iconColor: const Color(0xFF2563EB),
-                            title: 'UPI (Google Pay, PhonePe, etc.)',
-                            subtitle: 'Pay securely using any UPI app.',
-                            extra: Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: const [
-                                _MiniPayBadge('GPay', Color(0xFF2563EB)),
-                                _MiniPayBadge('PhonePe', Color(0xFF6D28D9)),
-                                _MiniPayBadge('Paytm', Color(0xFF0284C7)),
-                                _MiniPayBadge('Amazon Pay', Color(0xFF1F2937)),
                               ],
                             ),
-                          ),
-                          const SizedBox(height: 8),
-
-                          // Method 1: Credit / Debit Card
-                          _buildMethodCard(
-                            index: 1,
-                            icon: Icons.credit_card_rounded,
-                            iconColor: AppTheme.darkNavy,
-                            title: 'Credit / Debit Card',
-                            subtitle: 'Visa, MasterCard, RuPay and more.',
-                          ),
-                          const SizedBox(height: 8),
-
-                          // Method 2: Net Banking
-                          _buildMethodCard(
-                            index: 2,
-                            icon: Icons.account_balance_rounded,
-                            iconColor: AppTheme.darkNavy,
-                            title: 'Net Banking',
-                            subtitle: 'All major banks supported.',
-                          ),
-                          const SizedBox(height: 8),
-
-                          // Method 3: Wallets
-                          _buildMethodCard(
-                            index: 3,
-                            icon: Icons.account_balance_wallet_outlined,
-                            iconColor: AppTheme.darkNavy,
-                            title: 'Wallets (Paytm, Amazon Pay, etc.)',
-                            subtitle: 'Use your preferred wallet.',
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.inputBg,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border:
+                                          Border.all(color: AppTheme.softBorder),
+                                    ),
+                                    child: TextField(
+                                      controller: _promoCtrl,
+                                      textCapitalization:
+                                          TextCapitalization.characters,
+                                      style: AppTypography.input(color: AppTheme.darkNavy),
+                                      decoration: InputDecoration(
+                                        hintText: 'Enter promo code',
+                                        hintStyle: AppTypography.input(
+                                          color: AppTheme.slateText,
+                                        ),
+                                        prefixIcon: const Icon(
+                                          Icons.local_offer_outlined,
+                                          size: 17,
+                                          color: AppTheme.slateText,
+                                        ),
+                                        border: InputBorder.none,
+                                        isDense: true,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                vertical: 12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: _applyPromo,
+                                  child: Container(
+                                    height: 44,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 18),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFE4D3),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        'Apply',
+                                        style: AppTypography.button(color: AppTheme.primaryRed),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+
+                      const SizedBox(height: 14),
+
+                      // 3. SELECT PAYMENT METHOD CARD
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: _cardDecoration(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: const BoxDecoration(
+                                    color: AppTheme.primaryOrange,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.credit_card_rounded,
+                                      color: Colors.white, size: 15),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Select Payment Method',
+                                        style: AppTypography.sectionTitle(color: AppTheme.darkNavy),
+                                      ),
+                                      Text(
+                                        'Choose a secure and convenient payment option.',
+                                        style: AppTypography.caption(
+                                          color: AppTheme.slateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Method 0: UPI
+                            _buildMethodCard(
+                              index: 0,
+                              icon: Icons.bolt_rounded,
+                              iconColor: const Color(0xFF2563EB),
+                              title: 'UPI (Google Pay, PhonePe, etc.)',
+                              subtitle: 'Pay securely using any UPI app.',
+                              extra: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: const [
+                                  _MiniPayBadge('GPay', Color(0xFF2563EB)),
+                                  _MiniPayBadge('PhonePe', Color(0xFF6D28D9)),
+                                  _MiniPayBadge('Paytm', Color(0xFF0284C7)),
+                                  _MiniPayBadge('Amazon Pay', Color(0xFF1F2937)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Method 1: Credit / Debit Card
+                            _buildMethodCard(
+                              index: 1,
+                              icon: Icons.credit_card_rounded,
+                              iconColor: AppTheme.darkNavy,
+                              title: 'Credit / Debit Card',
+                              subtitle: 'Visa, MasterCard, RuPay and more.',
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Method 2: Net Banking
+                            _buildMethodCard(
+                              index: 2,
+                              icon: Icons.account_balance_rounded,
+                              iconColor: AppTheme.darkNavy,
+                              title: 'Net Banking',
+                              subtitle: 'All major banks supported.',
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Method 3: Wallets
+                            _buildMethodCard(
+                              index: 3,
+                              icon: Icons.account_balance_wallet_outlined,
+                              iconColor: AppTheme.darkNavy,
+                              title: 'Wallets (Paytm, Amazon Pay, etc.)',
+                              subtitle: 'Use your preferred wallet.',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -623,59 +682,73 @@ class _TravellerPaymentScreenState extends State<TravellerPaymentScreen> {
         ),
         child: Row(
           children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Total Amount',
-                  style: AppTypography.label(color: AppTheme.slateText),
-                ),
-                Text(
-                  '₹$_payableAmount',
-                  style: AppTypography.priceLarge(color: AppTheme.primaryRed, height: 1.1),
-                ),
-              ],
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: _paySecurely,
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 26),
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryRed.withValues(alpha: 0.30),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_saving)
-                      const SizedBox(
-                        width: 17,
-                        height: 17,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    else
-                      const Icon(Icons.lock_outline_rounded,
-                          color: Colors.white, size: 17),
-                    const SizedBox(width: 7),
-                    Text(
-                      _saving ? 'Booking...' : 'Pay Securely',
-                      style: AppTypography.buttonLarge(color: Colors.white),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_rounded,
-                        color: Colors.white, size: 18),
-                  ],
+            if (item.hasPrice) ...[
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Total Amount',
+                    style: AppTypography.label(color: AppTheme.slateText),
+                  ),
+                  Text(
+                    rupees(_payableAmount),
+                    style: AppTypography.priceLarge(color: AppTheme.primaryRed, height: 1.1),
+                  ),
+                ],
+              ),
+              const Spacer(),
+            ],
+            // Fills the bar when there is no price beside it.
+            Expanded(
+              flex: item.hasPrice ? 0 : 1,
+              child: GestureDetector(
+                onTap: _paySecurely,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 26),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.30),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_saving)
+                        const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      else
+                        Icon(
+                            _choosesPayment
+                                ? Icons.lock_outline_rounded
+                                : Icons.check_circle_outline_rounded,
+                            color: Colors.white, size: 17),
+                      const SizedBox(width: 7),
+                      Text(
+                        _saving
+                            ? 'Booking...'
+                            : _choosesPayment
+                                ? 'Pay Securely'
+                                : 'Confirm Booking',
+                        style: AppTypography.buttonLarge(color: Colors.white),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_forward_rounded,
+                          color: Colors.white, size: 18),
+                    ],
+                  ),
                 ),
               ),
             ),

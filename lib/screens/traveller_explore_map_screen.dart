@@ -1,6 +1,7 @@
 import 'dart:math' show Point;
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import '../app_features.dart';
 import '../models/home_content.dart' show rupees;
 import '../models/map_content.dart';
 import '../models/trip_cart_item.dart';
@@ -797,7 +798,9 @@ class _TravellerExploreMapScreenState extends State<TravellerExploreMapScreen> {
                                       : '${rupees(place.pricePerNight!)} / night')
                                   : place.isGuide
                                       ? 'Travel guide'
-                                      : 'From ${rupees(place.adultPrice!)}',
+                                      : AppFeatures.tripPricing
+                                          ? 'From ${rupees(place.adultPrice!)}'
+                                          : 'Book this trip',
                               maxLines: 1,
                               style: AppTypography.price(
                                   color: AppTheme.primaryOrange),

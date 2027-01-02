@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/home_content.dart' show rupees;
 import '../models/traveller_registration_data.dart';
 import '../models/trip_cart_item.dart';
 import '../theme/app_theme.dart';
@@ -69,11 +70,15 @@ class TravellerBookingConfirmedScreen extends StatelessWidget {
               'Guests: ${item.guestSummary}',
               style: AppTypography.bodySmall(color: AppTheme.darkNavy),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Amount Paid: ₹$paidAmount ($paymentMethod)',
-              style: AppTypography.price(color: const Color(0xFF15803D)),
-            ),
+            if (item.hasPrice) ...[
+              const SizedBox(height: 4),
+              Text(
+                paymentMethod == 'None'
+                    ? 'Price: ${rupees(paidAmount)}'
+                    : 'Amount Paid: ${rupees(paidAmount)} ($paymentMethod)',
+                style: AppTypography.price(color: const Color(0xFF15803D)),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -274,7 +279,9 @@ class TravellerBookingConfirmedScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Your trip to ${item.title} is all set with your AI Buddy.',
+                    item.package == null
+                        ? 'Your trip to ${item.title} is all set with your AI Buddy.'
+                        : '${item.buddy!.name} is booked for ${item.dateLabel}.',
                     textAlign: TextAlign.center,
                     style: AppTypography.body(color: const Color(0xFF5A524B), height: 1.4),
                   ),
@@ -376,23 +383,44 @@ class TravellerBookingConfirmedScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.account_balance_wallet_outlined,
-                            size: 16, color: AppTheme.primaryOrange),
-                        const SizedBox(width: 8),
-                        Text(
-                          '₹$paidAmount',
-                          style: AppTypography.price(color: AppTheme.darkNavy),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Paid via $paymentMethod',
-                          style: AppTypography.caption(color: AppTheme.slateText),
-                        ),
-                      ],
-                    ),
+                    if (item.buddy case final buddy?) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.verified_rounded,
+                              size: 16, color: AppTheme.successGreen),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Buddy: ${buddy.name}',
+                              style: AppTypography.bodySmall(
+                                  color: AppTheme.darkNavy),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (item.hasPrice) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.account_balance_wallet_outlined,
+                              size: 16, color: AppTheme.primaryOrange),
+                          const SizedBox(width: 8),
+                          Text(
+                            rupees(paidAmount),
+                            style: AppTypography.price(color: AppTheme.darkNavy),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            paymentMethod == 'None'
+                                ? 'Not paid yet'
+                                : 'Paid via $paymentMethod',
+                            style: AppTypography.caption(color: AppTheme.slateText),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

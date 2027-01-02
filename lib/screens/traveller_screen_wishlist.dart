@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_features.dart';
 import '../models/trip_cart_item.dart';
 import '../models/wishlist_store.dart';
 import '../theme/app_theme.dart';
@@ -323,7 +324,9 @@ class TravellerWishlistScreen extends StatelessWidget {
                                                   child: Text(
                                                     dest.isGuide
                                                         ? 'Travel guide'
-                                                        : 'From ₹${dest.adultPrice}',
+                                                        : AppFeatures.tripPricing
+                                                            ? 'From ₹${dest.adultPrice}'
+                                                            : 'Book this trip',
                                                     maxLines: 1,
                                                     style: AppTypography.price(
                                                       color: AppTheme
