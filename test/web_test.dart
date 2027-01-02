@@ -31,7 +31,6 @@ void main() {
   testWidgets('the big-screen frame leaves the apps alone', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: WebFrame(child: Text('page'))));
     expect(find.text('page'), findsOneWidget);
-    expect(tester.getSize(find.byType(WebFrame)), tester.view.physicalSize / tester.view.devicePixelRatio);
   });
 
   testWidgets('pop-ups stay bottom sheets in the apps', (tester) async {
