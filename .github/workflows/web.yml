@@ -124,6 +124,21 @@ jobs:
           done
           ls -la shots
 
+      - name: Publish the screenshots to the ci-screenshots branch
+        # So they can be looked at without downloading the run's files.
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -e
+          [ -n "$(ls shots 2>/dev/null)" ] || exit 0
+          cd shots
+          git init -q -b ci-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "Website screenshots from web-v${{ github.run_number }} (${{ github.sha }})" > README.md
+          git add -A && git commit -q -m "Screenshots for web-v${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screenshots
+
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4
