@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_header.dart';
 import '../widgets/progress_indicator_widget.dart';
 import 'screen2_identity.dart';
+import '../web/responsive.dart';
 
 class Screen4ProfessionalDetails extends StatefulWidget {
   const Screen4ProfessionalDetails({super.key});
@@ -175,7 +176,7 @@ class _Screen4ProfessionalDetailsState
 
   // Scrollable Zero-Overflow City Picker
   void _showCityPicker(BuddyRegistrationData data) {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -255,7 +256,7 @@ class _Screen4ProfessionalDetailsState
 
   // Scrollable Zero-Overflow Experience Picker
   void _showExperiencePicker(BuddyRegistrationData data) {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -340,7 +341,7 @@ class _Screen4ProfessionalDetailsState
     bool isStart,
     String currentTime,
   ) {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -530,6 +531,7 @@ class _Screen4ProfessionalDetailsState
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final data = RegistrationScope.of(context);
 
     return Scaffold(

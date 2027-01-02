@@ -3,6 +3,7 @@ import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'traveller_plan_trip_results_screen.dart';
+import '../web/responsive.dart';
 
 class TravellerPlanTripScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -82,7 +83,7 @@ class _TravellerPlanTripScreenState extends State<TravellerPlanTripScreen> {
   // ==================== DESTINATION PICKER ====================
 
   void _openDestinationSheet() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -227,7 +228,7 @@ class _TravellerPlanTripScreenState extends State<TravellerPlanTripScreen> {
     DateTime tempEnd = _endDate;
     DateTime baseMonth = DateTime(tempStart.year, tempStart.month, 1);
 
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -607,7 +608,7 @@ class _TravellerPlanTripScreenState extends State<TravellerPlanTripScreen> {
   void _openSelectCategorySheet() {
     String tempCat = _selectedCategory;
 
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

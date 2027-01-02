@@ -6,10 +6,11 @@ import '../models/map_content.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'app_image.dart';
+import '../web/responsive.dart';
 
 /// Shows everything the admin panel holds about a hotel or place.
 Future<void> showPlaceDetailsSheet(BuildContext context, MapPlace place) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -18,7 +19,7 @@ Future<void> showPlaceDetailsSheet(BuildContext context, MapPlace place) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (_) => DraggableScrollableSheet(
+    builder: (_) => AppDraggableSheet(
       expand: false,
       initialChildSize: 0.72,
       minChildSize: 0.45,

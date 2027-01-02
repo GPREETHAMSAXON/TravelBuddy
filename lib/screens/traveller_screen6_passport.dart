@@ -9,6 +9,7 @@ import '../session/session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/photo_slot.dart';
 import 'traveller_screen7_home.dart';
+import '../web/responsive.dart';
 
 class TravellerPassportScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -152,7 +153,7 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
   }
 
   void _showCountryPicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -219,6 +220,7 @@ class _TravellerPassportScreenState extends State<TravellerPassportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
       body: Column(

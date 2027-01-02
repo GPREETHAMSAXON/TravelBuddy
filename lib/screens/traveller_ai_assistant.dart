@@ -14,6 +14,7 @@ import '../widgets/catalog_widgets.dart';
 import 'discover/add_to_trip_sheet.dart';
 import 'discover/buddy_profile_screen.dart';
 import 'discover/place_screen.dart';
+import '../web/responsive.dart';
 
 /// The AI travel assistant: a conversation per chat, answers streamed as
 /// they are written, with cards for places, buddies, fares and day plans,
@@ -213,7 +214,7 @@ class _TravellerAiAssistantScreenState extends State<TravellerAiAssistantScreen>
   }
 
   Future<void> _history() async {
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAppSheet<String>(
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,

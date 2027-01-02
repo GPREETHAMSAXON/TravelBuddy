@@ -5,6 +5,7 @@ import '../../api/catalog_api.dart';
 import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/form_widgets.dart';
+import '../../web/responsive.dart';
 
 /// Asks when and for how long, then puts a place or experience (optionally
 /// with a buddy) in the trip cart. Returns true when it was added.
@@ -16,7 +17,7 @@ Future<bool> showAddToTripSheet(
   String? buddyId,
   String? buddyName,
 }) async {
-  final added = await showModalBottomSheet<bool>(
+  final added = await showAppSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,

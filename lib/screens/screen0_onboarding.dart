@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'screen1_login.dart';
+import '../web/responsive.dart';
 
 class OnboardingSlide {
   final String prefixWord;
@@ -93,6 +94,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return Scaffold(
       backgroundColor: const Color(0xFFFBF8F4),
       body: Stack(

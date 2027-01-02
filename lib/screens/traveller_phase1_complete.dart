@@ -3,6 +3,7 @@ import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'screen1_login.dart';
+import '../web/responsive.dart';
 
 class TravellerPhase1CompleteScreen extends StatelessWidget {
   final TravellerRegistrationData data;
@@ -10,6 +11,7 @@ class TravellerPhase1CompleteScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
       body: SafeArea(

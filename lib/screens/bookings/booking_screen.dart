@@ -12,6 +12,7 @@ import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/catalog_widgets.dart';
 import 'chat_screen.dart';
+import '../../web/responsive.dart';
 
 String formatTripTime(Booking b) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -467,7 +468,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
 /// Rate the other side of a finished trip. Returns true when saved.
 Future<bool> showReviewSheet(BuildContext context, Booking b) async {
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showAppSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,

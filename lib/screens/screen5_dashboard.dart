@@ -24,6 +24,8 @@ import 'emergency_contacts_screen.dart';
 import 'screen2_identity.dart';
 import 'screen3_personal_details.dart';
 import 'screen_bookings.dart';
+import '../web/responsive.dart';
+import '../web/app_only_note.dart';
 
 /// The buddy's app: Home (summary from GET /v1/buddies/me/dashboard),
 /// Bookings (requests, upcoming, past), Messages and Profile.
@@ -341,28 +343,69 @@ class _Screen5BuddyDashboardState extends State<Screen5BuddyDashboard> {
     );
   }
 
+  void _selectTab(int i) {
+    setState(() => _tab = i);
+    if (i == 0) _load();
+  }
+
+  Widget _tabs() => IndexedStack(
+        index: _tab,
+        children: [
+          _homeTab(),
+          _tab == 1 ? BookingsScreen(onNotificationTap: _notifications) : const SizedBox.shrink(),
+          _tab == 2 ? const ConversationsScreen() : const SizedBox.shrink(),
+          _tab == 3 ? _profileTab() : const SizedBox.shrink(),
+        ],
+      );
+
+  /// The website on a big screen: the same tabs in a sidebar, the page in a
+  /// centred column, and shortcuts on the right.
+  Widget _wideLayout(int pending) {
+    Widget link(IconData icon, String label, VoidCallback onTap) => ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: AppTheme.darkNavy),
+          title: Text(label, style: AppTheme.sans(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.darkNavy)),
+          onTap: onTap,
+        );
+    return WebShell(
+      background: AppTheme.creamBg,
+      selected: _tab,
+      onSelect: _selectTab,
+      items: [
+        WebNavItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: tr('home')),
+        WebNavItem(icon: Icons.event_note_outlined, activeIcon: Icons.event_note_rounded, label: tr('bookings'), badge: pending),
+        WebNavItem(icon: Icons.forum_outlined, activeIcon: Icons.forum_rounded, label: tr('messages')),
+        WebNavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: tr('profile')),
+      ],
+      body: _tabs(),
+      panel: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        children: [
+          WebPanelCard(title: 'Your work', children: [
+            link(Icons.schedule_rounded, 'My hours', () => _push(const AvailabilityScreen())),
+            link(Icons.account_balance_wallet_outlined, 'Earnings', () => _push(const EarningsScreen())),
+            link(Icons.account_balance_outlined, 'Bank details', () => _push(const BankDetailsScreen())),
+          ]),
+          const AppOnlyNote(
+            margin: EdgeInsets.zero,
+            message: 'Get new trip requests as notifications and chat on the go.',
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pending = _dash?.pendingRequests ?? 0;
+    if (isWideWeb(context)) return WebFrame.wrap(context, WebPageLayout.full, Builder(builder: (_) => _wideLayout(pending)));
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
-      body: SafeArea(
-        child: IndexedStack(
-          index: _tab,
-          children: [
-            _homeTab(),
-            _tab == 1 ? BookingsScreen(onNotificationTap: _notifications) : const SizedBox.shrink(),
-            _tab == 2 ? const ConversationsScreen() : const SizedBox.shrink(),
-            _tab == 3 ? _profileTab() : const SizedBox.shrink(),
-          ],
-        ),
-      ),
+      body: SafeArea(child: _tabs()),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          if (i == 0) _load();
-        },
+        onDestinationSelected: _selectTab,
         destinations: [
           NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: tr('home')),
           NavigationDestination(

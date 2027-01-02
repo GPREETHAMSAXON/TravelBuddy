@@ -9,6 +9,7 @@ import 'auth/verify_code_screen.dart';
 import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import 'traveller_screen3_preferences.dart';
+import '../web/responsive.dart';
 
 class TravellerProfileScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -173,14 +174,14 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
   }
 
   void _showNationalityPicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => DraggableScrollableSheet(
+      builder: (ctx) => AppDraggableSheet(
         expand: false,
         initialChildSize: 0.55,
         maxChildSize: 0.8,
@@ -284,6 +285,7 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final topPad = MediaQuery.of(context).padding.top;
     return Scaffold(
       backgroundColor: const Color(0xFFFAEEE2),
@@ -786,7 +788,7 @@ class _TravellerProfileScreenState extends State<TravellerProfileScreen> {
   }
 
   void _showCodePicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(

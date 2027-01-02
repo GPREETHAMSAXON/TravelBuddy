@@ -12,6 +12,7 @@ import '../widgets/app_image.dart';
 import '../widgets/place_details_sheet.dart';
 import '../widgets/reel_details_sheet.dart';
 import 'traveller_place_options_screen.dart';
+import '../web/responsive.dart';
 
 class TravellerExploreMapScreen extends StatefulWidget {
   /// The filter chip selected when the map opens, e.g. 'Hotels'.
@@ -314,7 +315,10 @@ class _TravellerExploreMapScreenState extends State<TravellerExploreMapScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      WebFrame.wrap(context, WebPageLayout.full, Builder(builder: _page)); // the map uses the whole window on big screens
+
+  Widget _page(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     // The cards grow with the phone's text size, so nothing is cut off.

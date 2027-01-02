@@ -12,6 +12,7 @@ import '../services/remote_content.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../widgets/reel_details_sheet.dart';
+import '../web/responsive.dart';
 
 /// Vertically Scrollable Instagram Reels-Style Destination Feed
 class TravellerReelsView extends StatefulWidget {
@@ -131,7 +132,10 @@ class _TravellerReelsViewState extends State<TravellerReelsView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      WebFrame.wrap(context, WebPageLayout.phone, Builder(builder: _page)); // reels in a phone-shaped frame on big screens
+
+  Widget _page(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
 
     return ColoredBox(

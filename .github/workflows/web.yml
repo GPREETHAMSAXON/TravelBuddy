@@ -107,6 +107,32 @@ jobs:
           ls build/web/canvaskit/*.wasm >/dev/null
           du -sh build/web
 
+      - name: Screenshots (phone and laptop)
+        # A quick look at the layout in Chrome: a phone-sized window keeps the
+        # app's design; a laptop-sized one uses the big-screen layout. The
+        # API is not reachable from here, so these show the signed-out screens.
+        continue-on-error: true
+        run: |
+          set -e
+          (cd build/web && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          mkdir -p shots
+          for size in 390,844 820,1180 1440,900 1920,1080; do
+            google-chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+              --window-size=$size --virtual-time-budget=25000 \
+              --screenshot="shots/${size/,/x}.png" http://localhost:8765/ 2>/dev/null || true
+          done
+          ls -la shots
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots-${{ github.run_number }}
+          path: shots/
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Package
         run: |
           echo "web-v${{ github.run_number }} ${{ github.sha }}" > build/web/build.txt

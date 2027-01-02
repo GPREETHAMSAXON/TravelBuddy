@@ -10,6 +10,7 @@ import '../../services/phone_auth.dart';
 import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/form_widgets.dart';
+import '../../web/responsive.dart';
 
 /// Sends a 6-digit code and checks it.
 ///
@@ -212,6 +213,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final what = switch (widget.purpose) {
       'verify_email' => 'Confirm your email',
       'verify_phone' => 'Confirm your phone',

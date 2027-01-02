@@ -7,6 +7,7 @@ import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/form_widgets.dart';
 import 'verify_code_screen.dart';
+import '../../web/responsive.dart';
 
 /// Creates an account, then confirms the email (and the phone, if given)
 /// and continues to onboarding.
@@ -136,6 +137,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return SimplePage(
       title: 'Create your account',
       subtitle: 'You can add your profile details next.',

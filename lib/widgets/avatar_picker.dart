@@ -7,6 +7,7 @@ import '../api/profile_api.dart';
 import '../screens/profile_photo_screens.dart';
 import '../session/session.dart';
 import '../theme/app_theme.dart';
+import '../web/responsive.dart';
 
 /// A round profile photo with a camera button. A picked photo opens the
 /// square crop screen (drag and pinch), then uploads straight away; the server
@@ -33,7 +34,7 @@ class _AvatarPickerState extends State<AvatarPicker> {
   }
 
   Future<void> _pick() async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showAppSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_theme.dart';
+import '../web/responsive.dart';
 
 /// A box that takes a photo (camera or gallery) and shows it. The bytes stay
 /// on the phone until the form is submitted.
@@ -26,7 +27,7 @@ class PhotoSlot extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     ImageSource? source = ImageSource.camera;
     if (!selfie) {
-      source = await showModalBottomSheet<ImageSource>(
+      source = await showAppSheet<ImageSource>(
         context: context,
         builder: (ctx) => SafeArea(
           child: Column(

@@ -4,6 +4,7 @@ import '../../api/api_error.dart';
 import '../../api/models.dart';
 import '../../session/session.dart';
 import '../../widgets/form_widgets.dart';
+import '../../web/responsive.dart';
 
 /// Resets a forgotten password with a code sent by email or SMS.
 class ForgotPasswordScreen extends StatefulWidget {
@@ -70,6 +71,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     if (_challenge == null) {
       return SimplePage(
         title: 'Reset your password',

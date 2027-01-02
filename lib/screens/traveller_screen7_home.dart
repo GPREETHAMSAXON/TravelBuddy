@@ -24,6 +24,8 @@ import 'traveller_ai_assistant.dart';
 import 'traveller_explore_map_screen.dart';
 import 'traveller_plan_trip_screen.dart';
 import 'traveller_reels_view.dart';
+import '../web/responsive.dart';
+import '../web/app_only_note.dart';
 
 /// The traveller's home: one call (GET /v1/cities/{city}/home) fills the
 /// banners, experiences, trending places and picks. Tabs: Home, Wishlist,
@@ -136,7 +138,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
   }
 
   void _pickCity() {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -193,7 +195,7 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
 
   void _showCategories() {
     final cats = _home?.categories ?? const <PlaceCategory>[];
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -709,14 +711,52 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFAEEE2),
-      extendBody: true,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(
+  /// The website on a big screen: the same tabs in an Instagram-style
+  /// sidebar, the page in a centred column, and shortcuts on the right.
+  Widget _wideLayout() => WebShell(
+        background: const Color(0xFFFAEEE2),
+        selected: _selectedNavIndex,
+        onSelect: _onBottomNavTapped,
+        items: [
+          WebNavItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: tr('home')),
+          WebNavItem(icon: Icons.favorite_border_rounded, activeIcon: Icons.favorite_rounded, label: tr('wishlist')),
+          const WebNavItem(icon: Icons.shield_outlined, activeIcon: Icons.shield_rounded, label: 'SOS', alert: true),
+          WebNavItem(icon: Icons.people_outline_rounded, activeIcon: Icons.people_rounded, label: tr('buddies')),
+          WebNavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: tr('profile')),
+        ],
+        body: _tabs(),
+        panel: _webPanel(),
+      );
+
+  Widget _webPanel() {
+    Widget link(IconData icon, String label, VoidCallback onTap, {Color color = AppTheme.darkNavy}) => ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: color),
+          title: Text(label, style: AppTheme.sans(fontSize: 14, fontWeight: FontWeight.w600, color: color)),
+          onTap: onTap,
+        );
+    return ListView(
+      padding: const EdgeInsets.only(top: 24, bottom: 24),
+      children: [
+        WebPanelCard(title: tr('plan_trip'), children: [
+          link(Icons.luggage_rounded, tr('my_trips'), () => _push(const MyTripsScreen())),
+          link(Icons.event_note_rounded, tr('plan_trip'), () => _push(TravellerPlanTripScreen(data: widget.data))),
+          link(Icons.play_circle_fill_rounded, tr('reels'), _openReels),
+          link(Icons.map_rounded, tr('explore_map'), () => _push(const TravellerExploreMapScreen())),
+        ]),
+        WebPanelCard(title: 'Safety', children: [
+          link(Icons.shield_rounded, 'SOS', () => _onBottomNavTapped(2), color: const Color(0xFFE53935)),
+        ]),
+        const AppOnlyNote(
+          margin: EdgeInsets.zero,
+          message: 'Get SOS that keeps working in the background, trip reminders and more.',
+        ),
+      ],
+    );
+  }
+
+  Widget _tabs() => IndexedStack(
           index: switch (_selectedNavIndex) { 1 => 1, 3 => 2, _ => 0 },
           children: [
             _homeFeed(),
@@ -735,7 +775,17 @@ class _TravellerHomeScreenState extends State<TravellerHomeScreen> {
               ],
             ),
           ],
-        ),
+        );
+
+  @override
+  Widget build(BuildContext context) {
+    if (isWideWeb(context)) return WebFrame.wrap(context, WebPageLayout.full, Builder(builder: (_) => _wideLayout()));
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAEEE2),
+      extendBody: true,
+      body: SafeArea(
+        bottom: false,
+        child: _tabs(),
       ),
       bottomNavigationBar: Container(
         color: Colors.transparent,

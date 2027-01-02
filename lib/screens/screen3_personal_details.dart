@@ -12,6 +12,7 @@ import '../widgets/form_widgets.dart';
 import '../widgets/progress_indicator_widget.dart';
 import 'auth/verify_code_screen.dart';
 import 'screen4_professional_details.dart';
+import '../web/responsive.dart';
 
 /// Buddy onboarding, step 2: photo, name, phone, date of birth, gender,
 /// languages and hourly rate. Email and password were set at sign-up.
@@ -146,6 +147,7 @@ class _Screen3PersonalDetailsState extends State<Screen3PersonalDetails> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final ref = _ref;
     return Scaffold(
       backgroundColor: AppTheme.creamBg,

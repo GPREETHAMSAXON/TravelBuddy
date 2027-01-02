@@ -16,6 +16,7 @@ import 'services/push.dart';
 import 'session/session.dart';
 import 'session/start_gate.dart';
 import 'theme/app_theme.dart';
+import 'web/responsive.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +129,8 @@ class _TravelBuddyAppState extends State<TravelBuddyApp> {
               surface: AppTheme.creamBg,
             ),
             fontFamily: 'Poppins',
+            // The website on big screens: pages in a centred column (lib/web/responsive.dart).
+            pageTransitionsTheme: kIsWeb ? WebPageTransitions.theme : null,
           ),
           home: const StartGate(),
           ),

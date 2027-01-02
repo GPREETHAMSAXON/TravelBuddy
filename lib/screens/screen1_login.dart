@@ -9,6 +9,7 @@ import 'auth/forgot_password_screen.dart';
 import 'auth/phone_login_screen.dart';
 import 'auth/sign_up_screen.dart';
 import 'screen0_onboarding.dart';
+import '../web/responsive.dart';
 
 class Screen1Login extends StatefulWidget {
   final bool? isBuddyPortal;
@@ -153,7 +154,7 @@ class _Screen1LoginState extends State<Screen1Login> {
 
   // Contact Support Modal
   void _showContactSupportModal() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -271,6 +272,7 @@ class _Screen1LoginState extends State<Screen1Login> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return Scaffold(
       backgroundColor: AppTheme.creamBg,
       body: SingleChildScrollView(

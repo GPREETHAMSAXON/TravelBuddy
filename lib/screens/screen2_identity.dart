@@ -12,6 +12,7 @@ import '../widgets/form_widgets.dart';
 import '../widgets/photo_slot.dart';
 import '../widgets/progress_indicator_widget.dart';
 import 'screen5_dashboard.dart';
+import '../web/responsive.dart';
 
 /// Buddy onboarding, step 3: verify your identity. Aadhaar goes through
 /// DigiLocker (no Aadhaar number or image is stored); a passport, voter ID
@@ -187,6 +188,7 @@ class _Screen2IdentityVerificationState extends State<Screen2IdentityVerificatio
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final c = _case;
     return Scaffold(
       backgroundColor: AppTheme.creamBg,

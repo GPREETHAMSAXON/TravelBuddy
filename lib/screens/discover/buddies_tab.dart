@@ -7,6 +7,7 @@ import '../../session/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/catalog_widgets.dart';
 import 'buddy_profile_screen.dart';
+import '../../web/responsive.dart';
 
 /// The Buddies tab: who can show you around on a given day, best match
 /// first. [placeId] narrows to buddies who cover that place.
@@ -127,7 +128,7 @@ class _BuddiesTabState extends State<BuddiesTab> {
 
   Future<void> _openFilters() async {
     final ref = _ref;
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,

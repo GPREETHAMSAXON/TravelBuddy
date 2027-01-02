@@ -4,6 +4,7 @@ import '../services/remote_content.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'place_details_sheet.dart';
+import '../web/responsive.dart';
 
 /// Opens the details of the reel called [title] from outside the feed, or of
 /// the place on the map if it has no reel.
@@ -43,7 +44,7 @@ Future<void> showReelDetailsSheet(
   required Destination destination,
   required VoidCallback onToggleTrip,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -52,7 +53,7 @@ Future<void> showReelDetailsSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (sheetContext) => DraggableScrollableSheet(
+    builder: (sheetContext) => AppDraggableSheet(
       expand: false,
       initialChildSize: 0.72,
       minChildSize: 0.45,

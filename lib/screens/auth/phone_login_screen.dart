@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../session/landing.dart';
 import '../../widgets/form_widgets.dart';
 import 'verify_code_screen.dart';
+import '../../web/responsive.dart';
 
 /// Sign-in with a code sent to a verified mobile number.
 class PhoneLoginScreen extends StatefulWidget {
@@ -40,6 +41,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     return SimplePage(
       title: 'Sign in with your phone',
       subtitle: 'Works for numbers you have confirmed in your account.',

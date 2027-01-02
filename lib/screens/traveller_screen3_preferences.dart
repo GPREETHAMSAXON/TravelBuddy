@@ -7,6 +7,7 @@ import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'traveller_screen4_purpose.dart';
+import '../web/responsive.dart';
 
 class TravellerPreferencesScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -102,7 +103,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
   }
 
   void _showLanguagesPicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.offWhite,
@@ -110,7 +111,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => DraggableScrollableSheet(
+        builder: (ctx, setS) => AppDraggableSheet(
           expand: false,
           initialChildSize: 0.6,
           maxChildSize: 0.85,
@@ -165,7 +166,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
   }
 
   void _showAgePicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.offWhite,
@@ -224,7 +225,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
 
   void _showGenderPicker() {
     final options = ['Male', 'Female', 'No Preference'];
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       backgroundColor: AppTheme.offWhite,
       shape: const RoundedRectangleBorder(
@@ -256,7 +257,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
   }
 
   void _showBackgroundPicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       backgroundColor: AppTheme.offWhite,
       shape: const RoundedRectangleBorder(
@@ -301,7 +302,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
   }
 
   void _showInterestsPicker() {
-    showModalBottomSheet(
+    showAppSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.offWhite,
@@ -388,6 +389,7 @@ class _TravellerPreferencesScreenState extends State<TravellerPreferencesScreen>
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final topPad = MediaQuery.of(context).padding.top;
     return Scaffold(
       backgroundColor: const Color(0xFFFAEEE2),

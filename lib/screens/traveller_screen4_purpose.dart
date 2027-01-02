@@ -3,6 +3,7 @@ import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'traveller_screen5_duration.dart';
+import '../web/responsive.dart';
 
 class TravellerPurposeScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -75,6 +76,7 @@ class _TravellerPurposeScreenState extends State<TravellerPurposeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final topPad = MediaQuery.of(context).padding.top;
     return Scaffold(
       backgroundColor: const Color(0xFFFAEEE2),

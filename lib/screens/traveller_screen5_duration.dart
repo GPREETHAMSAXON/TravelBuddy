@@ -7,6 +7,7 @@ import '../models/traveller_registration_data.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'traveller_screen6_passport.dart';
+import '../web/responsive.dart';
 
 class TravellerDurationScreen extends StatefulWidget {
   final TravellerRegistrationData data;
@@ -91,6 +92,7 @@ class _TravellerDurationScreenState extends State<TravellerDurationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    WebFrame.use(context, WebPageLayout.card); // sign-in and sign-up: a card on big screens
     final topPad = MediaQuery.of(context).padding.top;
     // Header height: status-bar + nav buttons (56px) + branding + heading + desc + gap
     const double headerHeight = 260.0;
